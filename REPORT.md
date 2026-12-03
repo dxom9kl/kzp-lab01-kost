@@ -44,6 +44,7 @@
 def in_transit(records: Iterable[ParcelRecord]) -> list[ParcelRecord]:
     return [record for record in records if record["status"] == IN_TRANSIT]
 
+
 # ЛР № 7: властивість об'єкта
 def in_transit(parcels: Iterable[Parcel]) -> list[Parcel]:
     return [parcel for parcel in parcels if parcel.status == IN_TRANSIT]
@@ -59,7 +60,7 @@ def in_transit(parcels: Iterable[Parcel]) -> list[Parcel]:
 def __init__(self, tracking: str, weight: float, city: str, status: str, days: int) -> None:
     self._tracking = _required_text(tracking, "номер відстеження")
     self._city = _required_text(city, "місто")
-    self.weight = weight      # setter перевіряє тип і інваріант
+    self.weight = weight  # setter перевіряє тип і інваріант
     self.status = status
     self.days = days
 ```
@@ -76,13 +77,14 @@ def __init__(self, tracking: str, weight: float, city: str, status: str, days: i
 def weight(self) -> float:
     return self._weight
 
+
 @weight.setter
 def weight(self, value: float) -> None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise TypeError(f"вага має бути числом, отримано {type(value).__name__}")
     if not math.isfinite(value) or value <= 0:
         raise ValueError(f"вага має бути додатним скінченним числом, отримано {value!r}")
-    self._weight = float(value)   # запис у self.weight викликав би setter рекурсивно
+    self._weight = float(value)  # запис у self.weight викликав би setter рекурсивно
 ```
 
 `bool` відхиляється окремо, бо в Python це підклас `int`, і `True` інакше стало б вагою `1.0`. Хибний тип і
@@ -115,6 +117,7 @@ class CityCost:
     city: str
     parcels: int
     average_cost: float
+
 
 @dataclass(frozen=True)
 class ReportSummary:
@@ -161,6 +164,7 @@ class ReportSummary:
 ```python
 class Priced(Protocol):
     def delivery_cost(self) -> float: ...
+
 
 def total_cost(items: Iterable[Priced]) -> float:
     return sum(item.delivery_cost() for item in items)
@@ -394,6 +398,9 @@ $ kzp-parcels data/parcels.csv out/parcels-report.txt
 - у першій версії `models.py` конструктор викликав допоміжну функцію `_required_text`, яку не було визначено, –
   перший запуск CLI завершився `NameError`; функцію додано разом із тестами на порожні номер і місто;
 - вісім рядків довші за 100 символів (Ruff `E501`) у docstrings і тестах – переформатовано;
+- новіша версія Ruff, яку CI встановив за `ruff>=0.8`, форматує й Python-фрагменти всередині Markdown:
+  `ruff format --check` відхилив REPORT.md через один порожній рядок між визначеннями й три пробіли перед
+  коментарем у прикладах коду – фрагменти вирівняно за форматером, локальний Ruff оновлено до тієї самої версії;
 - тести loader-а з ЛР № 6 очікували повідомлення `поле weight має бути числом` для `0`, `-3.00`, `nan`, `inf`
   і `поле days` для `-1`: ці інваріанти тепер перевіряє модель, тому тести оновлено на її повідомлення з номером
   рядка й збереженою першопричиною.

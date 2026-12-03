@@ -1,36 +1,33 @@
 """Детермінований текстовий звіт і його запис у файл UTF-8.
 
-Модуль не читає CSV і не обчислює показників: він лише перетворює ``ReportData``
-на текст зі сталим порядком рядків і записує його через ``with`` і ``Path.open``.
+Модуль не читає CSV і не обчислює показників: він перетворює ``ReportSummary`` на
+текст зі сталим порядком рядків і записує його через ``with`` і ``Path.open``.
+Текст звіту попередньої роботи збережено байт у байт; підсумок варіанта ЛР № 7 –
+середня вартість доставлення за містами – додано окремим блоком у кінці.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
-from kzp_parcels.analysis import ReportData
-from kzp_parcels.loader import ParcelRecord
+from kzp_parcels.models import CityCost, Parcel, ReportSummary
 
 TITLE: Final = "Звіт: доставлення посилок"
 NO_DATA: Final = "немає даних"
 
 
-def format_report(data: ReportData) -> str:
+def format_report(summary: ReportSummary) -> str:
     """Форматує показники: сталий порядок рядків, два десяткові знаки, LF між рядками."""
     lines = [
         TITLE,
-        f"Записів: {data['count']}",
-        format_in_transit(data["in_transit"]),
-        format_average(data["average_weight"]),
-        format_longest(data["longest"]),
-        f"Унікальних міст: {len(data['cities'])}",
+        f"Записів: {summary.count}",
+        format_in_transit(summary.in_transit),
+        format_average(summary.average_weight),
+        format_longest(summary.longest),
+        f"Унікальних міст: {len(summary.cities)}",
+        *format_counts(summary.count_by_city),
+        *format_city_costs(summary.city_costs),
     ]
-    counts = data["count_by_city"]
-    if counts:
-        lines.append("Кількість за містами:")
-        lines.extend(f"  {city}: {count}" for city, count in sorted(counts.items()))
-    else:
-        lines.append(f"Кількість за містами: {NO_DATA}")
     return "\n".join(lines) + "\n"
 
 
@@ -48,11 +45,34 @@ def format_average(value: float | None) -> str:
     return f"Середня вага: {value:.2f} кг"
 
 
-def format_longest(record: ParcelRecord | None) -> str:
+def format_longest(parcel: Parcel | None) -> str:
     """Рядок про посилку з найбільшим терміном доставлення."""
-    if record is None:
+    if parcel is None:
         return f"Найдовша доставка: {NO_DATA}"
-    return f"Найдовша доставка: {record['days']} дн. ({record['tracking']}, {record['city']})"
+    return f"Найдовша доставка: {parcel.days} дн. ({parcel.tracking}, {parcel.city})"
+
+
+def format_counts(counts: Mapping[str, int]) -> list[str]:
+    """Блок «кількість за містами» у порядку назв міст."""
+    if not counts:
+        return [f"Кількість за містами: {NO_DATA}"]
+    return [
+        "Кількість за містами:",
+        *(f"  {city}: {count}" for city, count in sorted(counts.items())),
+    ]
+
+
+def format_city_costs(city_costs: Sequence[CityCost]) -> list[str]:
+    """Блок «середня вартість доставлення за містами» – новий підсумок ЛР № 7."""
+    if not city_costs:
+        return [f"Середня вартість доставлення за містами: {NO_DATA}"]
+    return [
+        "Середня вартість доставлення за містами:",
+        *(
+            f"  {item.city}: {item.average_cost:.2f} грн (посилок: {item.parcels})"
+            for item in city_costs
+        ),
+    ]
 
 
 def write_report(path: Path, text: str) -> None:

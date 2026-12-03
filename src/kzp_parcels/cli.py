@@ -12,9 +12,9 @@ from pathlib import Path
 from typing import Final
 
 from kzp_parcels import version
-from kzp_parcels.analysis import analyze
+from kzp_parcels.analysis import build_summary
 from kzp_parcels.errors import DataError
-from kzp_parcels.loader import load_records
+from kzp_parcels.loader import load_parcels
 from kzp_parcels.reporting import format_report, write_report
 
 PROGRAM: Final = "kzp-parcels"
@@ -60,8 +60,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if is_same_file(args.input_csv, args.output_report):
         parser.error("вхідний CSV і файл звіту мають бути різними файлами")
     try:
-        records = load_records(args.input_csv)
-        text = format_report(analyze(records))
+        parcels = load_parcels(args.input_csv)
+        text = format_report(build_summary(parcels))
         write_report(args.output_report, text)
     except DataError as error:
         print_error("Помилка даних", error)

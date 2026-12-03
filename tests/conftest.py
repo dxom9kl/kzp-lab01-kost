@@ -1,39 +1,40 @@
-"""Спільні фікстури тестів: контрольні записи та запис CSV у тимчасовий каталог."""
+"""Спільні фікстури тестів: контрольні посилки та запис CSV у тимчасовий каталог."""
 
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from kzp_parcels.loader import ParcelRecord
+from kzp_parcels.models import ExpressParcel, Parcel, RegularParcel
 
 
-def record(
+def parcel(
     tracking: str = "UA-1",
     weight: float = 1.0,
     city: str = "Київ",
     status: str = "delivered",
     days: int = 1,
-) -> ParcelRecord:
-    """Створює запис із типовими значеннями, щоб тест задавав лише важливі поля."""
-    return ParcelRecord(tracking=tracking, weight=weight, city=city, status=status, days=days)
+) -> Parcel:
+    """Створює посилку з типовими значеннями; номер ``EX-`` дає експрес, інший – звичайну."""
+    parcel_type = ExpressParcel if tracking.startswith("EX-") else RegularParcel
+    return parcel_type(tracking, weight, city, status, days)
 
 
 @pytest.fixture
-def make_record() -> Callable[..., ParcelRecord]:
-    """Фабрика записів для тестів, яким потрібні окремі значення полів."""
-    return record
+def make_parcel() -> Callable[..., Parcel]:
+    """Фабрика посилок для тестів, яким потрібні окремі значення полів."""
+    return parcel
 
 
 @pytest.fixture
-def records() -> list[ParcelRecord]:
-    """П'ять записів: два міста повторюються, дві посилки в дорозі, термін 0 як межа."""
+def parcels() -> list[Parcel]:
+    """П'ять посилок обох підтипів: два міста повторюються, дві в дорозі, термін 0 як межа."""
     return [
-        record("UA-1", 2.0, "Львів", "delivered", 1),
-        record("UA-2", 4.0, "Київ", "in_transit", 3),
-        record("UA-3", 6.0, "Київ", "delivered", 0),
-        record("EX-4", 8.0, "Одеса", "in_transit", 5),
-        record("UA-5", 10.0, "Львів", "delivered", 5),
+        parcel("UA-1", 2.0, "Львів", "delivered", 1),
+        parcel("UA-2", 4.0, "Київ", "in_transit", 3),
+        parcel("UA-3", 6.0, "Київ", "delivered", 0),
+        parcel("EX-4", 8.0, "Одеса", "in_transit", 5),
+        parcel("UA-5", 10.0, "Львів", "delivered", 5),
     ]
 
 

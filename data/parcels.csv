@@ -1,0 +1,10 @@
+tracking,weight,city,status,days
+EX-1001,2.50,Львів,delivered,1
+UA-1002,0.75,Київ,delivered,2
+UA-1003,12.40,Одеса,in_transit,3
+EX-1004,5.00,Харків,delivered,2
+UA-1005,1.25,Івано-Франківськ,in_transit,4
+UA-1006,25.00,Ужгород,in_transit,5
+EX-1007,3.10,Кам'янець-Подільський,in_transit,6
+EX-1008,1.60,"Біла Церква, Київська обл.",delivered,0
+UA-1009,0.20,Київ,delivered,1

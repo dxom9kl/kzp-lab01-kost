@@ -1,401 +1,435 @@
-# Звіт до лабораторної роботи № 5
+# Звіт до лабораторної роботи № 6
 
 ## 1. Тема, номер і варіант
 
-- Тема: параметризоване сховище, винятки й CSV-експорт у Java-проєкті.
-- Лабораторна робота № 5, варіант 15 – «Доставлення посилок» (незмінний із ЛР № 1).
-- Операційна система: Windows 11 Pro, Eclipse Temurin JDK 21.0.12.1 (код компілюється з `--release 21`).
+- Тема: обробка даних засобами Python – CSV, колекції, функції, модулі, pytest, Ruff, wheel і CI.
+- Лабораторна робота № 6, варіант 15 – «Доставлення посилок» (незмінний із ЛР № 1).
+- Операційна система: Windows 11 Pro; Python 3.12.10 (пакет вимагає `>= 3.11`).
 - Репозиторій: https://github.com/dxom9kl/kzp-lab01-kost
-- Стан лабораторної роботи № 5: тег `v1.4.0` – https://github.com/dxom9kl/kzp-lab01-kost/tree/v1.4.0
-- Попередні звіти: [ЛР № 1](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.4.0/reports/lab01.md), [ЛР № 2](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.4.0/reports/lab02.md), [ЛР № 3](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.4.0/reports/lab03.md), [ЛР № 4](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.4.0/reports/lab04.md).
-- Клас варіанта: `ParcelRecord`, CSV-заголовок `місто,габарити,статус,номер,вага`, ключ round-trip – `trackingNumber`;
-  поля й типи наведено в розділі 5.
+- Стан лабораторної роботи № 6: тег `v1.5.0` – https://github.com/dxom9kl/kzp-lab01-kost/tree/v1.5.0
+- Попередні звіти: [ЛР № 1](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.5.0/reports/lab01.md), [ЛР № 2](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.5.0/reports/lab02.md), [ЛР № 3](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.5.0/reports/lab03.md), [ЛР № 4](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.5.0/reports/lab04.md), [ЛР № 5](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.5.0/reports/lab05.md).
+- Поля CSV варіанта: `tracking,weight,city,status,days`; відбір – `status == "in_transit"`; словник – кількість за `city`;
+  множина – міста; звіт – середня вага й найдовша доставка. Порогів і контрольних дат варіант не має.
+- Python-пакет `kzp-parcels` версії `1.5.0` (модуль `kzp_parcels`). Java-застосунок ЛР № 1–5 лишився в тому самому
+  репозиторії без змін у коді; оновлено лише спільну версію продукту `1.4.0` → `1.5.0`.
 
 ## 2. Мета роботи
 
-Замінити пряме зберігання посилок у списку параметризованим сховищем, додати власний виняток із ланцюгом
-причин, описати CSV-стовпці анотацією, реалізувати універсальний рефлексивний експортер і довести, що записані
-в UTF-8 CSV дані читаються назад без змін.
+Створити самостійний Python-застосунок, який читає CSV через `csv.DictReader` з явним UTF-8, перетворює текстові
+поля на типізовані значення, обчислює показники за списком, словником і множиною, записує детермінований звіт у
+файл через `with` і `Path.open`, має CLI з кодами завершення, тести pytest, перевірку Ruff, збірку wheel і CI на трьох ОС.
 
 Досягнуто:
 
-- `Repository<T>` зберігає посилки в `DeliveryController` і `DeliverySummary`;
-- `CsvExporter` експортує будь-який клас із полями `@CsvColumn`, а запис варіанта `ParcelRecord` – лише один із них;
-- опція `--csv` записує коректні посилки в CSV, читає файл назад і порівнює списки (round-trip);
-- без `--csv` вивід програми побайтово збігається з `v1.3.0`;
-- 234 тести ЛР № 4 збережено без змін і додано 138 нових: усього 372 тести проходять на Windows, macOS та Ubuntu.
+- пакет `kzp_parcels` з модулями `loader`, `analysis`, `reporting`, `errors`, `cli`; кожен має одну відповідальність;
+- три поля перетворюються: `weight` → `float`, `days` → `int`, `status` → нормалізований текст; `tracking` і `city` обрізаються;
+- list, set і dict comprehensions, генераторні вирази, функція `summarize(records, *metrics, minimum_weight=0.0, **labels)`;
+- `DataError` з номером рядка й назвою поля, першопричина через `raise ... from`, жодного голого `except`;
+- 65 тестів pytest, `ruff check` і `ruff format --check` без зауважень, wheel встановлюється в чисте середовище;
+- Python CI на Ubuntu, Windows і macOS публікує wheel як артефакт; Java CI з версією 1.5.0 лишається зеленим.
 
-## 3. Стан до і після цієї роботи
+## 3. Формат CSV
 
-| Частина | ЛР № 4 (`v1.3.0`) | ЛР № 5 (`v1.4.0`) |
+Файл [`data/parcels.csv`](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.5.0/data/parcels.csv) у кодуванні UTF-8,
+роздільник – кома, перший рядок – заголовок:
+
+```text
+tracking,weight,city,status,days
+```
+
+| Поле | Тип після перетворення | Правило |
 |---|---|---|
-| Зберігання посилок | `List<Parcel>` у контролері й `DeliverySummary` | `Repository<Parcel>` |
-| Збереження даних | лише текстовий звіт | ще й CSV з опцією `--csv` |
-| Метадані стовпців | – | анотація `@CsvColumn` |
-| Експорт | – | `CsvExporter` через рефлексію |
-| Читання CSV | – | `CsvParser` і `CsvImporter` |
-| Помилки зберігання | – | `DataStorageException` із причиною |
-| Вхідний формат, показники, текст звіту | – | без змін |
+| `tracking` | `str` | непорожній; код служби `UA-` або `EX-` і число |
+| `weight` | `float` | скінченне число з крапкою, більше нуля; `0`, `-3.00`, `nan`, `inf`, `важка`, `２.５` відхиляються |
+| `city` | `str` | непорожнє; значення з комою береться в лапки |
+| `status` | `str` | `delivered` або `in_transit` після зведення до нижнього регістру |
+| `days` | `int` | ціле число, не менше нуля; `2.5`, `-1`, `два`, `٣` відхиляються |
 
-Посилки, як і раніше, живуть у пам'яті програми. Нове – це їхній експорт у CSV та відновлення з файла.
+Порядок стовпців довільний, бо `DictReader` зіставляє значення за назвою; пробіли навколо назв і BOM перед
+першою назвою прибираються. Правило порожнього входу: файл без рядка заголовка – `DataError`
+(`немає рядка заголовка`), файл лише із заголовком – коректний і дає нуль записів, а звіт тоді містить
+`Записів: 0` і `немає даних` замість середнього та найдовшої доставки. Повторні рядки не відкидаються.
 
-## 4. Repository<T>
-
-`Repository<T>` (пакет `storage`) зберігає записи в приватному `ArrayList<T>` у порядку додавання.
-
-| Метод | Що робить |
-|---|---|
-| `add(T item)` | додає запис; `null` відхиляється через `NullPointerException` |
-| `all()` | повертає незмінний знімок `List.copyOf`; наступні `add` його не змінюють |
-| `find(Predicate<? super T>)` | повертає незмінний список записів, що задовольняють умову |
-| `size()` | кількість записів без копіювання списку |
-
-Параметр типу задається під час створення: `Repository<Parcel>` приймає лише посилки й повертає їх без
-приведень, а raw type ніде не використовується. `? super T` дозволяє передати умову для супертипу, наприклад
-`Predicate<Parcel>` для `Repository<ExpressParcel>`. Пошук за ключем перевіряє відновлення записів у тесті
-`restoresEachRecordByTrackingNumber`.
-
-## 5. Модель даних
-
-`ParcelRecord` – плоский незмінний record для CSV. `ParcelRecord.of(Parcel)` створює його з посилки будь-якого
-підтипу, тому ієрархія `Parcel`, `RegularParcel`, `ExpressParcel` з ЛР № 3 не змінювалася.
-
-| Поле | Тип | Стовпець | Інваріант | Джерело для `data/input.csv` |
-|---|---|---|---|---|
-| `trackingNumber` | String | `номер` | непорожній | `getId()` |
-| `weightKg` | double | `вага` | скінченне число, більше нуля | `getWeightKg()` |
-| `dimensions` | String | `габарити` | порожньо або `ДxШxВ` у см, наприклад `30x20x15` | порожньо: у вхідному файлі габаритів немає |
-| `city` | String | `місто` | непорожнє | `getCity()` |
-| `status` | `DeliveryStatus` | `статус` | не `null` | `getStatus()`: понад 2 розрахункові дні – `IN_TRANSIT` |
-
-Компактний конструктор перевіряє інваріанти, тому хибний запис неможливо створити: порушення дає
-`IllegalArgumentException`, а `null` – `NullPointerException`. Record порівнює записи за всіма полями (вагу – через
-`Double.compare`) і будує узгоджений `hashCode`, а незмінні поля не дають зламати рівність після створення.
-
-## 6. @CsvColumn
-
-```java
-@Documented
-@Retention(RetentionPolicy.RUNTIME)
-@Target(ElementType.FIELD)
-public @interface CsvColumn {
-    String value();
-}
-```
-
-`RUNTIME` залишає анотацію в class-файлі, тож експортер знаходить її рефлексією під час виконання. `FIELD`
-дозволяє ставити її лише над полями; анотацію компонента record компілятор переносить на приватне поле.
-Назви стовпців записано так, як у варіанті: `номер`, `вага`, `габарити`, `місто`, `статус`. Анотація не задає порядку:
-стовпці впорядковано за Java-іменами полів `city`, `dimensions`, `status`, `trackingNumber`, `weightKg`.
-
-## 7. Рефлексивний експортер
-
-`CsvExporter.write(Path, Class<T>, List<? extends T>)` не містить назв класів чи підтипів варіанта:
-
-1. Обходить клас і його суперкласи до `Object` через `getDeclaredFields()` і залишає поля з `@CsvColumn`.
-2. Упорядковує поля за Java-іменем, а однакові імена різних класів розрізняє назвою класу.
-3. Відхиляє клас без анотованих полів, порожню чи повторну назву стовпця, статичне поле й поле, для якого
-   `trySetAccessible()` повернув `false`.
-4. Будує заголовок із `@CsvColumn.value()`, а значення читає через `Field.get` і `String.valueOf`; константа enum
-   записується назвою `name()`, яку відновлює `valueOf`, а `null` дає порожнє поле.
-5. Екранує значення з комою, лапкою, CR чи LF і записує файл.
-
-Клас передається окремим параметром, тому порожній список дає файл лише із заголовком. Універсальність
-перевіряють тести з класами `Book`, `PricedItem` (поле суперкласу), `Point` і `Note`, які експортер не знає.
-
-## 8. Формат CSV
-
-- Кодування UTF-8 без BOM: `Files.writeString(path, text, UTF_8, CREATE, TRUNCATE_EXISTING, WRITE)`, відсутні
-  каталоги створюються.
-- Роздільник полів – кома, перший рядок – заголовок `місто,габарити,статус,номер,вага`.
-- Значення з комою, лапкою або перенесенням рядка береться в лапки, лапка всередині подвоюється.
-- Кожен запис завершує роздільник рядка ОС: CRLF у Windows, LF у Linux і macOS. Перенесення всередині поля
-  лишається LF.
-
-CSV, створений командою `java -jar target/lab01-1.4.0.jar --input data/input.csv --output out/report.txt --csv out/parcels.csv`:
+Контрольний файл має 9 записів: місто Київ повторюється (перевірка множини), термін `0` – граничне значення,
+восьмий рядок містить кому в полі `city`, захищену стандартним CSV-цитуванням:
 
 ```text
-місто,габарити,статус,номер,вага
-Львів,,DELIVERED,UA-1001,2.5
-Київ,,DELIVERED,UA-1002,0.75
-Одеса,,IN_TRANSIT,UA-1003,12.4
-Харків,,DELIVERED,UA-1004,5.0
-Івано-Франківськ,,IN_TRANSIT,UA-1005,1.25
-Ужгород,,IN_TRANSIT,UA-1006,25.0
-Кам'янець-Подільський,,IN_TRANSIT,UA-1007,3.1
-Біла Церква,,DELIVERED,UA-1008,1.6
+tracking,weight,city,status,days
+EX-1001,2.50,Львів,delivered,1
+UA-1002,0.75,Київ,delivered,2
+UA-1003,12.40,Одеса,in_transit,3
+EX-1004,5.00,Харків,delivered,2
+UA-1005,1.25,Івано-Франківськ,in_transit,4
+UA-1006,25.00,Ужгород,in_transit,5
+EX-1007,3.10,Кам'янець-Подільський,in_transit,6
+EX-1008,1.60,"Біла Церква, Київська обл.",delivered,0
+UA-1009,0.20,Київ,delivered,1
 ```
 
-Контрольний набір тестів [`src/test/resources/lab05/parcels.csv`](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.4.0/src/test/resources/lab05/parcels.csv)
-містить 6 записів, зокрема кому, лапки й перенесення рядка в полі `місто` та порожні габарити:
+Порожній результат відбору не входить до контрольного файла, а перевіряється тестом
+`test_in_transit_is_empty_when_everything_delivered`. Java-файл `data/input.csv` має інший формат (крапка з комою,
+без заголовка, поле `express`), тому Python-застосунок читає окремий файл.
+
+## 4. Структура модулів
 
 ```text
-"Біла Церква, Київська обл.",25x25x10,DELIVERED,UA-5003,0.75
-"Одеса, відділення ""Центральне""",120x60x50,IN_TRANSIT,UA-5004,25.0
-"Ужгород
-вул. Корзо, 3",,IN_TRANSIT,UA-5005,3.1
+src/kzp_parcels/
+├── __init__.py    версія з метаданих пакета; єдине джерело – pyproject.toml
+├── __main__.py    запуск командою python -m kzp_parcels
+├── errors.py      DataError(ValueError)
+├── loader.py      CSV → list[ParcelRecord]
+├── analysis.py    обчислення над записами
+├── reporting.py   текст звіту та запис файла
+└── cli.py         аргументи, повідомлення, коди завершення
 ```
 
-## 9. Імпорт і round-trip
+| Модуль | Відповідальність | Чого не робить |
+|---|---|---|
+| `loader` | `load_records(path)`: `DictReader`, перевірка заголовка, перетворення полів, `DataError` з номером рядка | не друкує й не обчислює |
+| `analysis` | `in_transit`, `cities`, `count_by_city`, `average_weight`, `longest_delivery`, `summarize`, `analyze` | не відкриває файлів |
+| `reporting` | `format_report(data)`, `write_report(path, text)` | не читає CSV |
+| `errors` | клас `DataError` | – |
+| `cli` | `argparse`, `main(argv) -> int`, UTF-8 для stdout/stderr, перетворення винятків на повідомлення | не містить обчислень |
 
-`CsvImporter.read(path, ParcelRecord.class, ParcelRecord::fromFields)`:
+Імпорт виконується через пакетне ім'я (`from kzp_parcels.loader import load_records`), а код запуску захищено
+`if __name__ == "__main__"`, тому імпорт модуля в тестах не виконує програму (тест `test_import_does_not_run_cli`).
 
-1. читає весь файл через `Files.readString` в UTF-8 і прибирає BOM, якщо файл зберіг Excel чи Блокнот;
-2. розбирає текст машиною станів `CsvParser.parseDocument`: кома й перенесення рядка в лапках належать полю,
-   тому результат – список записів, а не фізичних рядків;
-3. перевіряє, що перший запис дорівнює заголовку з анотацій класу, бо поля відновлюються за позицією;
-4. відновлює кожен запис предметним `ParcelRecord.fromFields`: кількість полів, вага через `BigDecimal` лише з цифр
-   0–9, статус через `DeliveryStatus.valueOf`, далі інваріанти конструктора. Будь-яка помилка запису, зокрема
-   неперевірений виняток розбору, отримує номер запису й лишається причиною.
+## 5. Перетворення даних
 
-Після запису контролер порівнює відновлений список із записаним через `equals`, тобто за кількістю, порядком і всіма
-полями. Результати:
+Кожен коректний рядок стає словником `ParcelRecord` – це `TypedDict`, тобто звичайний `dict` з описаними
+ключами й типами для перевірки типів:
 
-| Набір | Фізичних рядків | CSV-записів із заголовком | Відновлених об'єктів | Рівність |
-|---|---|---|---|---|
-| `data/input.csv` → `out/parcels.csv` | 9 | 9 | 8 | `Round-trip: true` |
-| контрольний набір (6 записів) | 8 | 7 | 6 | `assertEquals(original, restored)` |
-| порожній набір | 1 | 1 | 0 | порожній список |
-
-Відновлення за ключем: `restored.find(copy -> copy.trackingNumber().equals("UA-5004"))` повертає рівно один запис
-`ParcelRecord[trackingNumber=UA-5004, weightKg=25.0, dimensions=120x60x50, city=Одеса, відділення "Центральне", status=IN_TRANSIT]`,
-рівний початковому. Так перевіряється кожен із 6 номерів.
-
-## 10. Помилки
-
-| Тип помилки | Повідомлення (приклад) | `getCause()` | Перевірка |
+| Поле CSV | Текст у файлі | Значення в записі | Перетворення |
 |---|---|---|---|
-| Модель | `вага має бути додатною: 0.0`, `порожнє місто`, `габарити мають бути у форматі ДxШxВ…` | – (`IllegalArgumentException`) | `ParcelRecordTest` |
-| Формат: кількість полів | `очікується 5 полів, отримано 4` | – | `wrongFieldCountIsFormatError` |
-| Формат: лапки | `незакриті лапки в CSV-записі 2` | – | `CsvParserTest` |
-| Формат: заголовок | `заголовок CSV-файла … не відповідає класу ParcelRecord…` | – | `rejectsUnexpectedHeader` |
-| Формат: порожній файл | `CSV-файл … порожній: немає рядка заголовка` | – | `emptyFileIsFormatError` |
-| Значення: число | `запис 3 CSV-файла …/broken.csv: вага не є числом: "важка"` | `DataStorageException` → `NumberFormatException` | `brokenFileNamesRecordAndCause` |
-| Значення: enum | `невідомий статус посилки: "LOST"` | `IllegalArgumentException` | `unknownStatusKeepsCause` |
-| Файл: запис | `не вдалося записати CSV-файл out` | `AccessDeniedException` (Windows) | `wrapsFileErrorWithCause` |
-| Файл: читання | `не вдалося прочитати CSV-файл …` | `NoSuchFileException`, `MalformedInputException` | `CsvImporterTest` |
-| Файл: інша назва входу чи звіту | `CSV-файл in.csv. є вхідним файлом або файлом звіту` | – | `refusesCsvThatIsAnotherNameOfInput` |
-| Рефлексія | `клас … не має полів з анотацією @CsvColumn`, `повторна назва CSV-стовпця…` | – | `CsvExporterTest` |
-| Аргументи (код 2) | `Файл --csv має відрізнятися від --input і --output` | – | `ArgumentsParserTest` |
+| `tracking` | `" EX-1001 "` | `"EX-1001"` | `str.strip()`, непорожнє |
+| `weight` | `"2.50"` | `2.5` | `float()`, `math.isfinite`, `> 0`, лише ASCII |
+| `city` | `"Біла Церква, Київська обл."` | те саме | `str.strip()`, непорожнє; кому зберігає `csv` |
+| `status` | `"IN_TRANSIT"` | `"in_transit"` | `str.lower()`, перевірка за множиною `STATUSES` |
+| `days` | `"0"` | `0` | `int()`, `>= 0`, лише ASCII |
 
-Застосунок не поглинає винятків: помилка CSV виводиться в потік помилок разом із першопричиною і завершує
-програму кодом 1, а звіт до цього моменту вже записано:
+Колекції й comprehensions у коді:
 
-```text
-Помилка CSV: не вдалося записати CSV-файл out
-  причина: java.nio.file.AccessDeniedException: out
+- список записів `list[ParcelRecord]` – результат `load_records` і list comprehension `[parse_row(row, number) for ...]`;
+- `in_transit` – list comprehension з умовою `record["status"] == "in_transit"`;
+- `cities` – set comprehension `{record["city"] for record in records}`: повтор Київ дає один елемент;
+- `count_by_city` – dict comprehension за `sorted(cities(records))`, значення – генераторний вираз у `sum`;
+- `values = {field: required_value(row, field, number) for field in FIELDS}` – dict comprehension у `loader`;
+- `frozenset` для сталих `STATUSES` і `NUMERIC_FIELDS`.
+
+## 6. Функції
+
+```python
+def summarize(
+    records: Iterable[ParcelRecord],
+    *metrics: str,
+    minimum_weight: float = 0.0,
+    **labels: str,
+) -> dict[str, float]:
 ```
 
-## 11. Тестування
+- `minimum_weight` – типове значення, незмінний `float`, тому стану між викликами немає;
+- `*metrics` – кортеж назв числових полів (`weight`, `days`), які потрібно підсумувати;
+- `**labels` – словник «метрика → назва ключа результату».
 
-```text
-mvnw.cmd clean verify
-Tests run: 372, Failures: 0, Errors: 0, Skipped: 0
-BugInstance size is 0
-BUILD SUCCESS
+Приклад виклику й результату для п'яти контрольних записів тестів (ваги 2, 4, 6, 8, 10; терміни 1, 3, 0, 5, 5):
+
+```python
+summarize(records, "weight", "days", weight="total_weight")
+# {'count': 5, 'total_weight': 30.0, 'days': 14.0}
+summarize(records, "weight", minimum_weight=6.0)
+# {'count': 3, 'weight': 24.0}
+summarize(records, "weight", minimum_weight=100.0)
+# {'count': 0, 'weight': 0.0}
 ```
 
-| Тестовий клас | Тестів | Що перевіряє |
+Невідома метрика (`"city"`) або підпис для метрики, якої немає серед `metrics`, дає `ValueError`: помилка не
+маскується неповним підсумком. Якщо поріг відсіяв усі записи, метрики лишаються в результаті зі значенням `0.0`.
+`average_weight` використовує `summarize(records, "weight")` і повертає `None` для порожнього набору, щоб не
+ділити на нуль і не видавати `0.00 кг` за середнє.
+
+## 7. Алгоритм аналізу
+
+1. Відбір: `in_transit(records)` залишає записи зі статусом `in_transit` у порядку файла; у звіті – їхня кількість і номери.
+2. Агрегування: `count_by_city` будує словник «місто → кількість»; ключі впорядковано `sorted()` за кодами Unicode,
+   тому `Івано-Франківськ` (`І` – U+0406) стоїть перед `Біла Церква` (`Б` – U+0411), як і в `TreeMap` ЛР № 4.
+3. Унікальні значення: `cities` – множина міст; у звіті виводиться її розмір.
+4. Підсумки: `average_weight` – сума ваг / кількість; `longest_delivery` – `max(records, key=..., default=None)`,
+   за однакового терміну повертається перша посилка у файлі.
+5. `analyze(records)` збирає все в `ReportData` (ще один `TypedDict`), а `format_report` лише форматує.
+
+Детермінованість перевіряє тест `test_report_does_not_depend_on_row_order`: для переставлених рядків усі показники
+й словник міст однакові, а порядок номерів у рядку `У дорозі` свідомо залишено файловим.
+
+## 8. Обробка помилок
+
+`DataError(ValueError)` – єдиний тип помилки даних. Повідомлення називає файл або номер фізичного рядка
+(заголовок має номер 1) і поле; початковий виняток зберігається через `raise ... from error`, тому `__cause__`
+доступна в тестах і виводиться CLI.
+
+| Випадок | Повідомлення | `__cause__` |
 |---|---|---|
-| `ParcelRecordTest` (новий) | 54 | стовпці варіанта, `of`, інваріанти, кількість полів, число, цифри 0–9, enum, точна вага, рівність |
-| `CsvExporterTest` (новий) | 21 | порядок і назви стовпців, інші класи, суперклас, enum, екранування, порожній список, помилки, UTF-8, `TRUNCATE_EXISTING` |
-| `CsvParserTest` (новий) | 16 | кома й лапки, multiline, LF, CRLF і CR, порожні поля, незакриті лапки |
-| `CsvImporterTest` (новий) | 11 | заголовок, порожній файл, BOM, номер запису, ланцюг причин, неперевірений виняток і `null`, відсутній файл, не UTF-8 |
-| `ParcelCsvRoundTripTest` (новий) | 7 | round-trip шести записів, ключ, контрольні файли, рядки й записи, підтипи посилок |
-| `RepositoryTest`, `CsvColumnTest`, `DataStorageExceptionTest` (нові) | 13 | знімок, предикат супертипу, `null`, анотація, причина |
-| `DeliveryControllerTest`, `ArgumentsParserTest`, `MainTest` (ЛР № 1–2) | 25 + 16 | старі тести без змін; нові – `--csv`, помилка CSV, порожній експорт, захист від перезапису за шляхом і за файлом |
-| інші 15 класів ЛР № 1–4 | 209 | модель, запити, звіт, файли, версія – без змін |
+| порожній файл | `файл …: немає рядка заголовка` | – |
+| немає стовпця / зайвий / повторний | `неправильний заголовок CSV (відсутні стовпці: days)` | – |
+| короткий рядок | `рядок 3: відсутнє значення поля days` | – |
+| порожнє поле | `рядок 2: поле city порожнє` | – |
+| не число | `рядок 2: поле weight має бути числом, отримано 'важка'` | `ValueError` |
+| `0`, `-3.00`, `nan`, `inf` | `рядок 2: поле weight має бути додатним скінченним числом …` | – |
+| цифри не з ASCII | `рядок 2: поле weight містить не-ASCII цифри: '２.５'` | – |
+| `-1`, `2.5` у `days` | `рядок 2: поле days не може бути від'ємним …` / `… має бути цілим числом …` | `ValueError` для `2.5` |
+| невідомий статус | `рядок 2: невідомий статус 'lost'; допустимі: delivered, in_transit` | – |
+| зайве шосте значення | `рядок 2: зайві значення після поля days` | – |
+| не UTF-8 | `файл … не в кодуванні UTF-8` | `UnicodeDecodeError` |
+| відсутній файл, каталог | `не вдалося прочитати файл …` | `FileNotFoundError`, `PermissionError` |
 
-Разом: 234 тести ЛР № 4 + 138 нових = 372.
+Голого `except` немає; `except Exception` також не використовується – `cli` ловить лише `DataError` і `OSError`
+(помилка запису звіту). Коди завершення:
 
-- **Позитивні випадки**: round-trip шести й восьми записів, інші класи, поле суперкласу, пошук за ключем.
-- **Граничні випадки**: порожній набір, файл лише із заголовком, BOM, CRLF, CR, порожнє поле в лапках, вага `1.0E7` і
-  `Double.MIN_VALUE`, багаторядкове поле.
-- **Негативні випадки**: 4 і 6 полів, `важка`, `2,5`, ` 2.5`, `NaN`, `２.５`, `LOST`, незакриті лапки, порожній файл,
-  інший заголовок, каталог замість файла, відсутній файл, файл у windows-1251, жорстке посилання на вхідний файл,
-  клас без анотацій.
+| Код | Умова |
+|---|---|
+| `0` | звіт сформовано, записано у файл і продубльовано в stdout |
+| `1` | `DataError` або `OSError`: повідомлення й першопричина в stderr, файл звіту не створюється |
+| `2` | помилка аргументів `argparse`, зокрема однаковий шлях вхідного CSV і звіту |
 
-## 12. Інфраструктура
+```text
+$ kzp-parcels tests/data/broken.csv out/broken.txt
+Помилка даних: рядок 2: поле weight має бути числом, отримано 'важка'
+  причина: ValueError: could not convert string to float: 'важка'
+```
 
-Maven Wrapper, Java 21, JUnit 5, SpotBugs, maven-shade-plugin, шаблони Issues і PR перенесено без змін. У `pom.xml`
-оновлено версію `1.3.0` → `1.4.0`: за SemVer це MINOR, бо додано нову опцію й публічні типи, а старий запуск сумісний.
+Перед виводом `cli` перемикає stdout і stderr на UTF-8 через `reconfigure`, бо консоль Windows може мати кодування 866.
+
+## 9. Файловий звіт
+
+`write_report(path, text)` створює батьківський каталог (`mkdir(parents=True, exist_ok=True)`) і записує текст через
+`with path.open("w", encoding="utf-8", newline="\n")`, тому файл однаковий на Windows, macOS та Ubuntu: UTF-8 без
+BOM, роздільник рядків LF, 545 байтів, SHA-256 `652F3ACC…C90FA20`. Той самий текст зберігається як еталон
+`tests/data/parcels-report.txt` і звіряється тестами та CI.
+
+Повний звіт для `data/parcels.csv` (`kzp-parcels data/parcels.csv out/parcels-report.txt`):
+
+```text
+Звіт: доставлення посилок
+Записів: 9
+У дорозі: 4 (UA-1003, UA-1005, UA-1006, EX-1007)
+Середня вага: 5.76 кг
+Найдовша доставка: 6 дн. (EX-1007, Кам'янець-Подільський)
+Унікальних міст: 8
+Кількість за містами:
+  Івано-Франківськ: 1
+  Біла Церква, Київська обл.: 1
+  Кам'янець-Подільський: 1
+  Київ: 2
+  Львів: 1
+  Одеса: 1
+  Ужгород: 1
+  Харків: 1
+```
+
+Перевірка вручну: сума ваг 51.8 кг / 9 = 5.7556 → `5.76`; найбільший термін 6 днів у `EX-1007`; 9 записів, 8 міст,
+Київ двічі. Для файла лише із заголовком звіт містить `Записів: 0`, `У дорозі: 0`, `Середня вага: немає даних`,
+`Найдовша доставка: немає даних`, `Унікальних міст: 0`, `Кількість за містами: немає даних`.
+
+## 10. Тестування
+
+```text
+python -m pytest
+.................................................................        [100%]
+65 passed in 0.44s
+```
+
+| Файл | Тестів | Що перевіряє |
+|---|---|---|
+| `tests/test_loader.py` | 30 | типізовані записи й кома в лапках, інший порядок стовпців із BOM, межі `0.001` кг і `0` днів, дублікати рядків, 9 записів контрольного файла; порожній файл, відсутній/зайвий/повторний стовпець, короткий рядок, зайве значення, порожні поля, нечислова вага з `__cause__`, 6 хибних ваг, 4 хибних терміни, невідомий статус, відсутній файл, каталог, windows-1251 |
+| `tests/test_analysis.py` | 17 | відбір і його порожній результат, множина без повторів, словник із порядком і незалежністю від порядку рядків, середнє та `None`, перший максимум та `None`, `summarize` без метрик, із метриками й підписами, з порогом, із порожнім результатом, невідома метрика, зайвий підпис, нечислове поле, `analyze` |
+| `tests/test_reporting.py` | 6 | повний текст, порожній набір, незалежність від порядку рядків, створення каталогу й LF у Windows, перезапис, збіг з еталоном |
+| `tests/test_cli.py` | 10 | код 0 і вивід, код 1 для пошкодженого CSV без файла, відсутній вхід, каталог замість звіту, однакові шляхи (код 2 і незмінений CSV), без аргументів, `--version`, `python -m kzp_parcels` для успіху й помилки, імпорт без запуску |
+| `tests/test_version.py` | 2 | версії `pyproject.toml` і `pom.xml` однакові; метадані встановленого пакета повідомляють ту саму версію |
+
+- **Позитивні випадки**: коректні записи, 9 записів контрольного файла, звіт байт у байт, wheel і `python -m`.
+- **Крайові випадки**: порожній файл, лише заголовок, порожній відбір, дублікати рядків і міст, `0.001` кг, `0` днів,
+  однаковий найбільший термін, BOM, пробіли навколо назв і значень, інший порядок стовпців.
+- **Негативні випадки**: 4 стовпці, 6 стовпців, повторний стовпець, 4 значення, 6 значень, порожні поля, `важка`,
+  `"2,50"`, `0`, `-3.00`, `nan`, `inf`, `２.５`, `-1`, `2.5`, `два`, `٣`, `lost`, windows-1251, відсутній файл, каталог.
+
+Тести використовують `tmp_path`, явне UTF-8 і шляхи від `Path(__file__)`, тому не залежать від поточного каталогу й локалі.
+
+## 11. Якість та пакетування
+
+`pyproject.toml` описує пакет (`setuptools`, `src`-layout), мінімальну версію Python, dev-залежності `pytest>=8.0`,
+`ruff>=0.8`, `build>=1.2`, команду `kzp-parcels = "kzp_parcels.cli:main"`, налаштування pytest і Ruff: довжина рядка 100,
+правила `E`, `F`, `W`, `B`, `UP`, `I`, `D` (docstrings, конвенція Google), `SIM`, `PTH`. Жодне правило не вимкнено.
 
 | Команда | Результат |
 |---|---|
-| `mvnw.cmd test` | 372 тести, 0 помилок |
-| `mvnw.cmd verify` | 372 тести, SpotBugs: `BugInstance size is 0` |
-| `mvnw.cmd package` | `target/lab01-1.4.0.jar` |
-| `java -jar target/lab01-1.4.0.jar --version` | `1.4.0+local` |
-| `java -jar target/lab01-1.4.0.jar --csv out/parcels.csv` | код 0, `out/report.txt`, `out/parcels.csv`, `Round-trip: true` |
+| `python -m venv .venv` і `python -m pip install -e ".[dev]"` | pytest 9.2.0, ruff 0.17.6, build 1.6.1 |
+| `python -m pytest` | 65 passed |
+| `ruff check .` | `All checks passed!` |
+| `ruff format --check .` | `26 files already formatted` |
+| `python -m build` | `kzp_parcels-1.5.0.tar.gz` (21 918 байтів), `kzp_parcels-1.5.0-py3-none-any.whl` (11 169 байтів, 5 модулів) |
+| `python -m venv .venv-wheel` і `.venv-wheel\Scripts\python -m pip install --no-deps dist\kzp_parcels-1.5.0-py3-none-any.whl` | у чистому середовищі лише `kzp-parcels 1.5.0` і pip |
+| `.venv-wheel\Scripts\kzp-parcels --version` | `kzp-parcels 1.5.0` |
+| `.venv-wheel\Scripts\python -m kzp_parcels data\parcels.csv out\wheel-report.txt` | код 0, файл збігається з еталоном |
+| `.venv-wheel\Scripts\python -m kzp_parcels tests\data\broken.csv out\wheel-broken.txt` | код 1, файл не створено |
+| `mvnw.cmd -B clean verify` | 372 Java-тести, `BugInstance size is 0`, `lab01-1.5.0.jar` |
 
-CI запускає jar із `--csv`, перевіряє рядок `Round-trip: true`, заголовок, 9 рядків і кількість символів CR: 9 на
-Windows і 0 на Ubuntu та macOS. Так задокументовано кодування й роздільники рядків на трьох ОС.
+Версія задана лише в `pyproject.toml`; `kzp_parcels.version()` читає її через `importlib.metadata`, тож копій у коді
+немає. Та сама версія в `pom.xml`, бо Git-тег позначає стан усього репозиторію; тест `test_pyproject_and_pom_share_product_version`
+не дає їм розійтися.
 
-Успішний [запуск CI № 40](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/45509543699) для останнього коміту з
-кодом `f692f16` (далі змінювалася лише документація): на кожній ОС 372 тести, SpotBugs без зауважень,
-`--version` = `1.4.0+40`, `Відновлених із CSV записів: 8`, `Round-trip: true`.
+## 12. GitHub Actions
 
-| ОС | Jar-артефакт | CSV-артефакт | CSV: байтів / рядків / CR | Результат |
-|---|---|---|---|---|
-| ubuntu-latest | [lab01-ubuntu-latest-build-40](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/45509543699/artifacts/14974592093) | [parcels-csv-ubuntu-latest-build-40](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/45509543699/artifacts/14973559277) | 407 / 9 / 0 | [success](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/45509543699/job/138853393791) |
-| windows-latest | [lab01-windows-latest-build-40](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/45509543699/artifacts/14975695355) | [parcels-csv-windows-latest-build-40](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/45509543699/artifacts/14975082779) | 416 / 9 / 9 | [success](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/45509543699/job/138853394350) |
-| macos-latest | [lab01-macos-latest-build-40](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/45509543699/artifacts/14974318578) | [parcels-csv-macos-latest-build-40](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/45509543699/artifacts/14975337027) | 407 / 9 / 0 | [success](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/45509543699/job/138853394830) |
+[`python-ci.yml`](https://github.com/dxom9kl/kzp-lab01-kost/blob/v1.5.0/.github/workflows/python-ci.yml) запускається на
+Pull Request, push у `main` і тег `v*` з матрицею `ubuntu-latest`, `windows-latest`, `macos-latest` (Python 3.12, `fail-fast: false`,
+один bash-скрипт для всіх ОС):
 
-Без символів CR усі три CSV мають однаковий SHA-256 `3C9F84CD…67D2FBEB`, тобто відрізняються лише роздільниками
-рядків. Git-тег: `v1.4.0`.
+1. `pip install -e ".[dev]"` – команда з методички;
+2. `python -m pytest`, `ruff check .`, `ruff format --check .`;
+3. `python -m build` – sdist і wheel;
+4. `kzp-parcels --version` має формат `X.Y.Z`, а для тегу `v*` – збігатися з назвою тегу;
+5. wheel встановлюється в чисте `.venv-wheel` без залежностей; CLI запускається на `data/parcels.csv` (звіт порівнюється
+   з еталоном побайтово) і на `tests/data/broken.csv` (очікується код 1 без файла звіту);
+6. `actions/upload-artifact` публікує `kzp-parcels-<ОС>-build-<N>`.
+
+Java CI (`ci.yml`) не змінювався і запускається на ті самі події.
+
+Успішний [запуск Python CI № 2](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106314) для коміту `9afd9a8` (далі змінювалася лише документація):
+на кожній ОС 65 тестів, Ruff без зауважень, `kzp-parcels 1.5.0`, звіт зі wheel збігається з еталоном, код 1 для
+пошкодженого CSV. [Java CI № 48](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106546) для того самого коміту: 372 тести, `--version` = `1.5.0+48`.
+
+| ОС | Wheel-артефакт | Python CI | Java CI |
+|---|---|---|---|
+| ubuntu-latest | [kzp-parcels-ubuntu-latest-build-2](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106314/artifacts/15749783476) | [success](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106314/job/144426859397) | [success](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106546/job/144426860096) |
+| windows-latest | [kzp-parcels-windows-latest-build-2](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106314/artifacts/15750437456) | [success](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106314/job/144426859437) | [success](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106546/job/144426859388) |
+| macos-latest | [kzp-parcels-macos-latest-build-2](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106314/artifacts/15750058276) | [success](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106314/job/144426858820) | [success](https://github.com/dxom9kl/kzp-lab01-kost/actions/runs/47155106546/job/144426860201) |
+
+Wheel на всіх трьох ОС має назву `kzp_parcels-1.5.0-py3-none-any.whl`: пакет чистий Python і не залежить від платформи.
+Git-тег: `v1.5.0`.
 
 ## 13. GitHub Issues і Pull Request
 
 | GitHub Issue | Зміна | Перевірка |
 |---|---|---|
-| [#46](https://github.com/dxom9kl/kzp-lab01-kost/issues/46) Repository<T> замість прямого списку посилок (`feature`) | `Repository<T>`, `DeliverySummary`, `DeliveryController` | `RepositoryTest`, звіт як у `v1.3.0` |
-| [#47](https://github.com/dxom9kl/kzp-lab01-kost/issues/47) Виняток DataStorageException із ланцюгом причин (`feature`) | `DataStorageException`, вивід причини | `DataStorageExceptionTest`, тести `getCause()` |
-| [#48](https://github.com/dxom9kl/kzp-lab01-kost/issues/48) Анотація @CsvColumn і запис ParcelRecord (`feature`) | `CsvColumn`, `ParcelRecord` | `CsvColumnTest`, `ParcelRecordTest` |
-| [#49](https://github.com/dxom9kl/kzp-lab01-kost/issues/49) Рефлексивний CsvExporter: заголовок, екранування, UTF-8 (`feature`) | `CsvExporter` | `CsvExporterTest` |
-| [#50](https://github.com/dxom9kl/kzp-lab01-kost/issues/50) CsvParser та імпорт CSV для ParcelRecord (`feature`) | `CsvParser`, `CsvImporter`, `fromFields` | `CsvParserTest`, `CsvImporterTest` |
-| [#51](https://github.com/dxom9kl/kzp-lab01-kost/issues/51) Тести сховища, CSV і round-trip (`feature`) | нові тести й контрольні CSV | 372 тести |
-| [#52](https://github.com/dxom9kl/kzp-lab01-kost/issues/52) Опція --csv, версія 1.4.0 і перевірка CSV у CI (`infra`) | `--csv`, `pom.xml`, workflow, Git-тег | CI на трьох ОС, артефакти |
-| [#53](https://github.com/dxom9kl/kzp-lab01-kost/issues/53) Документація ЛР № 5 (`docs`) | README, REPORT, javadoc, файли `ai/` | звірка з методичкою та запусками |
+| [#56](https://github.com/dxom9kl/kzp-lab01-kost/issues/56) Python-пакет kzp-parcels: pyproject.toml, venv і структура (`infra`) | `pyproject.toml`, `src/kzp_parcels/__init__.py`, `.gitignore` | `pip install -e ".[dev]"`, `kzp-parcels --version` |
+| [#57](https://github.com/dxom9kl/kzp-lab01-kost/issues/57) Loader: csv.DictReader, типізовані записи та DataError (`feature`) | `loader.py`, `errors.py`, `data/parcels.csv` | `test_loader.py` (30) |
+| [#58](https://github.com/dxom9kl/kzp-lab01-kost/issues/58) Analysis: відбір, множина, словник, summarize (`feature`) | `analysis.py` | `test_analysis.py` (17) |
+| [#59](https://github.com/dxom9kl/kzp-lab01-kost/issues/59) Reporting і CLI: детермінований звіт і коди 0/1/2 (`feature`) | `reporting.py`, `cli.py`, `__main__.py` | `test_reporting.py` (6), `test_cli.py` (10) |
+| [#60](https://github.com/dxom9kl/kzp-lab01-kost/issues/60) Тести pytest (`feature`) | `tests/`, еталон `parcels-report.txt`, `broken.csv` | 65 тестів локально й у CI |
+| [#61](https://github.com/dxom9kl/kzp-lab01-kost/issues/61) Python CI на трьох ОС, wheel-артефакт і версія 1.5.0 (`infra`) | `python-ci.yml`, `pom.xml`, `test_version.py`, Git-тег | CI на трьох ОС, артефакти |
+| [#62](https://github.com/dxom9kl/kzp-lab01-kost/issues/62) Документація ЛР № 6 (`docs`) | README, REPORT, docstrings, файли `ai/` | звірка з методичкою та запусками |
 
-Роботу виконано в окремій гілці `lab05`. Логічні коміти: `8532d8a` (сховище й виняток), `9b0ed0e` (парсер),
-`e447479` (анотація й експортер), `d72981f` (запис варіанта й імпорт), `cdbd5ee` (опція `--csv`), `ee31e93` (версія
-й CI), `c0090e3` (README і ролі), `f692f16` (зауваження рецензії).
-[Pull Request #54](https://github.com/dxom9kl/kzp-lab01-kost/pull/54) містить приклад CSV, результат round-trip,
-таблицю помилок і окремий рядок `Closes #N` для кожного Issue.
+Роботу виконано в окремій гілці `lab06`. Логічні коміти: `00e9081` (pyproject.toml і версія), `6cc5fd7` (loader і DataError),
+`e3fe4a7` (analysis), `d3e3285` (reporting і CLI), `60ba654` (версія 1.5.0 і Python CI), `9afd9a8` (UTF-8 у перевірці CI на
+Windows), далі – документація. [Pull Request #63](https://github.com/dxom9kl/kzp-lab01-kost/pull/63) містить приклад CSV,
+повний звіт, таблицю помилок, результати перевірок і окремий рядок `Closes #N` для кожного Issue.
 
-## 14. Порівняння стану
+## 14. Академічна доброчесність
 
-Попередній звіт і дані не втрачено:
-
-- `data/input.csv` і контрольні файли `src/test/resources/lab01/` не змінювалися;
-- звіти ЛР № 1–4 лежать у `reports/`, а 234 тести ЛР № 4 проходять без змін;
-- jar версій `1.3.0` і `1.4.0` без `--csv` дали однаковий вивід у консоль, потік помилок, файл звіту й код
-  завершення в 9 сценаріях: `data/input.csv`, контрольний вхід ЛР № 1, файл із BOM і CRLF, порожній файл, файл у
-  windows-1251, відсутній файл і три помилки аргументів;
-- звіт на `data/input.csv` має той самий SHA-256, що й у ЛР № 3–4:
-
-```text
-v1.3.0  SHA-256 658029CD84EF010A4DFD03A32B98ED07A0C969C5C3FCD2C6E0019C2C20424A6C
-v1.4.0  SHA-256 658029CD84EF010A4DFD03A32B98ED07A0C969C5C3FCD2C6E0019C2C20424A6C
-```
-
-Змінилися лише довідка `--help`, яка описує нову опцію, і вивід із `--csv`.
-
-## 15. Академічна доброчесність
-
-Під час роботи використано Claude Code (Anthropic, модель Claude Opus 5.5).
+Під час роботи використано Claude Code (Anthropic, модель Claude Fable 5.1).
 
 **Ролі-агенти:** каталог `ai/` – Менеджер, Розробник, Валідатор, DevOps, Документатор, Рецензент.
 
-**Запити:** основний запит – прочитати методичні вказівки до ЛР № 5 і виконати роботу за варіантом 15. Запити до
-ролей записано в розділах «Промпт для ЛР № 5» файлів `ai/`.
+**Запити:** основний запит – прочитати методичні вказівки до ЛР № 6 і виконати роботу за варіантом 15. Запити до
+ролей записано в розділах «Промпт для ЛР № 6» файлів `ai/`.
 
 **Внесок ШІ:**
 
-- аналіз методичних вказівок і план роботи у восьми GitHub Issues;
-- пакет `storage` (`Repository`, `DataStorageException`, `CsvColumn`, `CsvExporter`, `CsvParser`, `CsvImporter`),
-  record `ParcelRecord`, опція `--csv` і зміни `DeliveryController`, `DeliverySummary`;
-- 138 нових тестів і контрольні CSV-файли;
-- перевірка CSV у CI, версія, Pull Request, merge і Git-тег;
-- README.md, файли ролей і цей звіт.
+- аналіз методичних вказівок і план роботи в семи GitHub Issues;
+- пакет `kzp_parcels`: `loader`, `analysis`, `reporting`, `errors`, `cli`, `pyproject.toml`, контрольний CSV;
+- 65 тестів pytest і еталонний звіт;
+- Python CI на трьох ОС, версія 1.5.0, Pull Request, merge і Git-тег;
+- README.md, промпти ролей і цей звіт.
 
 **Прийняті рекомендації:**
 
-- плоский record `ParcelRecord` замість анотацій на ієрархії `Parcel`: підтипи мають різні поля, а CSV – один заголовок;
-- окремий `CsvImporter` із предметним `RowMapper`, щоб читання файла лишилося таким самим універсальним, як експорт;
-- розбір ваги через `BigDecimal`: він приймає запис `Double.toString`, але відхиляє `NaN`, пробіли й `2.5d` і дає
-  `NumberFormatException` як причину;
-- захист від `--csv`, що збігається з `--input` чи `--output`.
+- нейтральна назва пакета `kzp_parcels` замість `kzp_lab06`: той самий пакет розвиватиметься в ЛР № 7, як Java-проєкт
+  `lab01` у ЛР № 1–5, а стан роботи позначає Git-тег;
+- окремий файл `data/parcels.csv`, бо Java-файл `data/input.csv` має інший формат і контрольний вивід ЛР № 1–5;
+- `None` і текст `немає даних` для середнього та найдовшої доставки порожнього набору замість `0.00`;
+- одна версія `1.5.0` у `pyproject.toml` і `pom.xml`, перевірена тестом: Java CI звіряє тег із версією jar, тому
+  окрема нумерація Python-пакета зламала б перевірку тегу;
+- номери відстеження з кодом служби `UA-`/`EX-` – підготовка даних до підтипів наступної роботи без зміни полів CSV;
+- заборона однакового шляху для вхідного CSV і звіту (код 2), як у Java-застосунку.
 
 **Відхилені пропозиції:**
 
-- зміна формату `data/input.csv` заради габаритів: зламала б контрольний вивід ЛР № 1–4;
-- експорт CSV під час кожного запуску: змінив би вивід звичайного запуску;
-- `split(",")` для читання CSV: розрізає поле з комою в лапках;
-- поглинання порожнього файла як порожнього набору: файл без заголовка тепер є помилкою формату;
-- передача заголовка в `RowMapper` замість позицій полів: методичка задає `fromFields(List<String>)`, а точний
-  заголовок і тест `headerIsSortedByJavaFieldNames` не дають перейменуванню поля непомітно переплутати стовпці;
-- `setAccessible(true)` замість `trySetAccessible()`, щоб зберегти причину відмови: методичка вимагає `trySetAccessible()`;
-- другий формат через `Exporter<T>` і кешування полів (завдання із зірочкою): не виконувалися.
+- читати CSV через `split(",")`: розрізає `"Біла Церква, Київська обл."` і не обробляє лапок;
+- `encoding="utf-8-sig"` замість `utf-8`: методичка вимагає явний UTF-8, тому BOM прибирається з назви першого стовпця;
+- відкидати повторні номери відстеження: методичка не вимагає унікальності, а дублікати потрібні для перевірки множини;
+- вимкнути правила docstrings Ruff для тестів: кожен тест отримав docstring;
+- `except Exception` на межі CLI: достатньо `DataError` і `OSError`, інші винятки – дефекти й мають бути видимими;
+- потокова обробка великого CSV і вимірювання пам'яті (завдання із зірочкою): не виконувалися.
 
 **Виправлені помилки, знайдені під час роботи:**
 
-- інша назва того самого файла (жорстке посилання, `in.csv.` у Windows) обходила текстову перевірку `--csv` і
-  перезаписувала вхідний файл – перед записом контролер порівнює самі файли через `Files.isSameFile`;
-- константа enum записувалася через `toString`, а читалася `valueOf` за назвою – експортер записує `name()`;
-- неперевірений виняток предметного розбору чи `null` виходили з імпортера без номера запису – тепер їх загорнуто
-  в `DataStorageException`;
-- `BigDecimal` приймав цифри інших писемностей (`２.５`) – вага в CSV приймається лише з цифр 0–9;
-- повідомлення про помилки в журналі CI на Windows не мали UTF-8 – jar запускається з `-Dstderr.encoding=UTF-8`;
-- javadoc пакета `storage` наводив класи домену – приклади замінено нейтральними;
-- тест підтипів не перевіряв порожніх габаритів – перевірку додано.
+- перевірка ASCII виконувалася до `float()`, тому для `важка` повідомлення було про не-ASCII символи замість
+  «має бути числом» і без першопричини – порядок перевірок змінено;
+- тестовий випадок `2,50` без лапок створював шосте поле й перевіряв не той випадок – замінено на `"2,50"` у лапках;
+- у CI на Windows вбудований Python-скрипт порівняння звіту друкував кирилицю в консоль cp1252 і падав з
+  `UnicodeEncodeError` – запуск із `-X utf8`.
 
 **Мій внесок:**
 
-- поставив завдання й надав методичні вказівки;
+- поставив завдання й надав методичні вказівки до ЛР № 6–7 та зразки звітів;
 - налаштував свій GitHub-акаунт для Issues, Pull Request і тегу;
-- вирішив лишати габарити порожніми для посилок із `data/input.csv`, бо вхідний формат їх не містить;
-- обрав формат габаритів `ДxШxВ` у сантиметрах, наприклад `30x20x15`;
-- вирішив записувати CSV лише з опцією `--csv`, щоб звичайний запуск не змінився;
-- обрав назви стовпців точно як у варіанті: `номер`, `вага`, `габарити`, `місто`, `статус`.
+- перевіряю результат і пояснення перед здачею наступної роботи.
 
-**Редакційний процес:** я ставив завдання й приймав зазначені вище рішення, ШІ виконував роботу та пояснював її. Окремий
-екземпляр агента в ролі Рецензента незалежно переглянув зміни, а його зауваження перевірено. Кожну зміну перевірено
-локальною збіркою, а перед merge – зеленим CI на Ubuntu, Windows і macOS.
+**Редакційний процес:** я ставив завдання, ШІ виконував роботу та пояснював її. Кожну зміну перевірено локальним
+запуском pytest, Ruff, wheel і Maven, а перед merge – зеленим CI на Ubuntu, Windows і macOS.
 
 **Відповідальність:** підтверджую, що наведені результати запуску, тестів і CI правдиві та отримані на поданому коді. Я
-розумію призначення кожного класу, методу й тесту та можу пояснити їх на захисті. Відповідальність за поданий код і звіт
+розумію призначення кожного модуля, функції й тесту та можу пояснити їх на захисті. Відповідальність за поданий код і звіт
 несу я.
 
-## 16. Відповіді на контрольні питання
+## 15. Відповіді на контрольні питання
 
-1. Яку проблему розв'язує параметр типу в Repository<T>?\
-   Одне сховище працює з будь-яким типом записів, а компілятор перевіряє тип: `Repository<Parcel>` приймає лише посилки й повертає їх без приведень.
-2. Чим параметризований клас відрізняється від raw type?\
-   Raw type втрачає параметр типу: компілятор лише попереджає (unchecked), а хибний тип виявляється під час виконання як `ClassCastException`.
-3. Навіщо Predicate<? super T> у методі пошуку?\
-   Щоб передати умову для `T` або його супертипу: `Predicate<Parcel>` підходить і для `Repository<ExpressParcel>`.
-4. Чому all() має повертати незмінний знімок?\
-   Зовнішній код не може змінити внутрішній список сховища, а знімок не змінюється після наступних `add`.
-5. Що таке checked exception і коли він доречний у цій роботі?\
-   Це виняток, який треба перехопити або оголосити в `throws`. Він доречний для очікуваних зовнішніх помилок: недоступний файл, пошкоджений CSV, хибне значення.
-6. Для чого зберігати cause власного винятку?\
-   `getMessage()` пояснює операцію, а `getCause()` зберігає початкову `IOException` чи `NumberFormatException`, тож першопричина не губиться.
-7. Чим Path і Files кращі за складання шляху рядком?\
-   `Path.of` сам ставить роздільник ОС і нормалізує шлях, а `Files` дає готові операції з явним кодуванням і `IOException`.
-8. Чому кодування потрібно задавати і під час запису, і під час читання?\
-   Кодування за замовчуванням залежить від ОС і налаштувань, тому без явного UTF-8 з обох боків кирилиця може спотворитися на іншій ОС.
-9. Що роблять @Retention(RUNTIME) і @Target(FIELD)?\
-   `RUNTIME` зберігає анотацію для рефлексії під час виконання, а `FIELD` дозволяє ставити її лише над полями.
-10. Чому анотація не виконує експорт сама?\
-    Анотація – лише метадані поля. Її читає й використовує окремий код, у нас `CsvExporter`.
-11. Чим getDeclaredFields() відрізняється від отримання публічних полів?\
-    `getDeclaredFields()` повертає всі поля самого класу, зокрема приватні, але без успадкованих, а `getFields()` – лише публічні, зокрема успадковані. Тому експортер обходить суперкласи сам.
-12. Навіщо перевіряти trySetAccessible()?\
-    Модулі Java можуть заборонити доступ до приватного поля. Тоді метод повертає `false`, і експортер одразу повідомляє про це винятком.
-13. Чому порядок полів для CSV потрібно зробити детермінованим?\
-    `getDeclaredFields()` не гарантує порядку, а заголовок і значення мають збігатися між запусками, ОС і JVM. Тому поля сортуються за Java-іменем.
-14. Чому split(",") не підходить для загального CSV?\
-    Він розріже поле `"Біла Церква, Київська обл."` на два й не впорається з лапками та перенесенням рядка всередині поля.
-15. Як екрануються кома, лапка й перенесення рядка в CSV?\
-    Таке значення береться в подвійні лапки, а лапка всередині подвоюється: `"Одеса, відділення ""Центральне"""`.
-16. Чому порожній список потребує окремого параметра Class<T>?\
-    Через стирання типів список не знає свого `T`, а без першого запису неможливо дізнатися клас для заголовка.
-17. Чим універсальний експортер відрізняється від предметного fromCsv?\
-    Експортер працює з будь-яким класом через рефлексію, а `fromFields` знає поля `ParcelRecord` і їхні правила: число, enum, формат габаритів.
-18. Які рівні помилок розрізняє програма?\
-    Модель (`IllegalArgumentException` у конструкторі), формат, значення, файл і рефлексію (`DataStorageException`, де потрібно, – із причиною).
-19. Що доводить тест round-trip?\
-    Що запис і читання не втрачають і не змінюють даних: відновлений список рівний початковому за всіма полями й порядком, зокрема з комами, лапками й перенесенням рядка.
-20. Чому виняток не можна поглинати порожнім catch?\
-    Помилка зникає без сліду: програма працює далі з хибними чи неповними даними, а причину неможливо знайти.
+1. Яку роль виконує pyproject.toml у Python-проєкті?\
+   Описує пакет: назву, версію, мінімальний Python, dev-залежності, команду CLI та налаштування pytest і Ruff, тому локальна перевірка й CI мають один контракт.
+2. Навіщо створюється віртуальне середовище?\
+   Щоб залежності проєкту не змішувалися із системними та відтворювалися з `pyproject.toml`; `.venv` не додається до репозиторію.
+3. Чому CSV-файл відкривається з newline=""?\
+   Щоб модуль `csv` сам обробляв роздільники рядків, зокрема перенесення всередині поля в лапках, без подвійного перетворення.
+4. Які типи повертає csv.DictReader без додаткового перетворення?\
+   Лише `str`: кожен рядок – словник «назва стовпця → рядок»; числа й статус перетворює `loader`.
+5. Чому split(",") не є коректним CSV-парсером?\
+   Він розрізає поле з комою в лапках і не обробляє подвоєних лапок чи перенесень рядка всередині поля.
+6. Як відрізняються список, словник і множина?\
+   Список зберігає порядок і повтори; словник зіставляє унікальний ключ зі значенням; множина зберігає унікальні значення без гарантії порядку.
+7. Коли comprehension робить код зрозумілішим, а коли краще використати цикл?\
+   Для одного прозорого відбору чи перетворення; за кількох вкладених умов, побічних ефектів або складного накопичення цикл читається краще.
+8. Що містять *args і **kwargs усередині функції?\
+   `*args` – кортеж зайвих позиційних аргументів, `**kwargs` – словник зайвих іменованих; у `summarize` це метрики й підписи.
+9. Чому змінний об'єкт небезпечний як значення за замовчуванням?\
+   Він створюється один раз під час визначення функції, тому зміни зберігаються між викликами; `minimum_weight=0.0` незмінний.
+10. Як raise ... from error зберігає першопричину?\
+    Початковий виняток записується в `__cause__` нового, виводиться в traceback як причина й доступний у тестах і CLI.
+11. Чому завантаження, аналіз і запис звіту розділяються на модулі?\
+    Кожен модуль має одну відповідальність і тестується окремо: аналіз перевіряється на списках без файлів, звіт – без CSV.
+12. Яку гарантію дає with під час роботи з файлом?\
+    Файл закривається після блоку навіть у разі винятку, тому дані записуються, а дескриптор не витікає.
+13. Чому звіт має формуватися в детермінованому порядку?\
+    Щоб його можна було порівнювати байт у байт між запусками й ОС; ключі словника залежать від порядку вставлення, тому вони сортуються.
+14. Які випадки повинні бути перевірені для порожнього CSV?\
+    Файл без заголовка (помилка), файл лише із заголовком (нуль записів, звіт із «немає даних») і порожній результат відбору.
+15. Чим тест поведінки відрізняється від перевірки внутрішньої реалізації?\
+    Він перевіряє результат через публічний інтерфейс (значення, файл, код завершення), а не назви змінних чи приватних функцій, тому не ламається від рефакторингу.
+16. Які файли знаходить pytest?\
+    `test_*.py` або `*_test.py` з функціями `test_*` і класами `Test*`; у проєкті – каталог `tests/` із `testpaths`.
+17. Які перевірки виконує ruff?\
+    `ruff check` – стиль і типові помилки за вибраними правилами (невикористані імпорти, docstrings, порядок імпортів, `pathlib`), `ruff format --check` – форматування без змін файлів.
+18. Які коди завершення має CLI для успіху та очікуваної помилки?\
+    `0` – успіх; `1` – помилка даних або файлів із повідомленням у stderr; `2` – помилка аргументів від `argparse`.
+19. Чому в CI запускаються і тести, і аналізатор, і пакетування?\
+    Тести перевіряють поведінку, Ruff – якість коду, а збірка й установлення wheel – що пакет можна поставити й запустити на кожній ОС; одне без іншого не гарантує робочого продукту.
+20. Які дані та результати потрібно задекларувати в REPORT?\
+    Варіант, ОС і версію Python, формат CSV із прикладом, повний звіт, помилки та коди завершення, результати pytest, Ruff, wheel і CI на трьох ОС, Issues, PR, тег і використання ШІ.
 
-## 17. Висновки
+## 16. Висновки
 
-Посилки тепер зберігаються в параметризованому сховищі `Repository<Parcel>`, а з опцією `--csv` експортуються
-універсальним рефлексивним експортером у UTF-8 CSV і відновлюються без змін, що підтверджують round-trip у застосунку,
-тести та CI на трьох ОС. Формат входу, показники й текст звіту попередніх робіт збережено.
+Створено Python-пакет `kzp_parcels`, який читає CSV варіанта 15 через `csv.DictReader`, перетворює поля на типізовані
+значення, обчислює відбір, словник і множину за допомогою comprehensions, має функцію з типовим параметром, `*args` і
+`**kwargs`, записує детермінований звіт у UTF-8 через `with` і повертає коди завершення з CLI. Поведінку закріплено 65 тестами,
+якість – Ruff, пакування – wheel, а CI підтверджує однаковий результат на Ubuntu, Windows і macOS.
 
-CSV, створений Java-застосунком, стане вхідними даними для наступного програмного блоку на Python: модуль `csv` читає
-його через `csv.DictReader` з `encoding="utf-8"` і `newline=""`. Перевірка показала, що Python відновлює 8 записів
-`out/parcels.csv` і 6 записів контрольного набору разом із комою, лапками й перенесенням рядка в полі `місто`.
+Основою для наступної роботи стають модулі `loader`, `analysis`, `reporting` і `cli` зі сталими межами відповідальності,
+еталонний звіт `tests/data/parcels-report.txt` і коди служби `UA-`/`EX-` у номерах відстеження: словникові записи
+`ParcelRecord` можна замінити класами з `@property`, підтипами й `@dataclass`, не змінюючи формату CSV і тексту звіту.

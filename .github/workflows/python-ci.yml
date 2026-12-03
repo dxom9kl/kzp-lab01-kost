@@ -1,0 +1,122 @@
+# Python-застосунок перевіряється окремим workflow на трьох ОС; Java CI лишається в ci.yml.
+name: Python CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Новий push у Pull Request скасовує застарілу перевірку тієї самої гілки.
+concurrency:
+  group: python-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    strategy:
+      # Збій на одній ОС не зупиняє перевірку на інших.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        # Той самий bash-скрипт на всіх ОС: PowerShell у Windows розбиває лапки інакше.
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Однаковий Python 3.12 на всіх ОС і кеш pip за pyproject.toml.
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      # Пакет і dev-залежності встановлюються командою з методички.
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Test
+        run: python -m pytest
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Format check
+        run: ruff format --check .
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      # Версія задана лише в pyproject.toml; для тегу v* вона має збігатися з назвою тегу.
+      - name: Check version
+        run: |
+          output=$(kzp-parcels --version | tr -d '\r')
+          echo "--version: $output"
+          version=${output#kzp-parcels }
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Неочікуваний формат версії: $output"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$version" != "${GITHUB_REF_NAME#v}" ]]; then
+            echo "::error::Тег $GITHUB_REF_NAME не відповідає версії в pyproject.toml ($version)"
+            exit 1
+          fi
+          ls "dist/kzp_parcels-${version}-py3-none-any.whl"
+
+      # Wheel встановлюється в чисте середовище без dev-залежностей, як у методичці,
+      # і CLI перевіряється на успішному та помилковому сценаріях.
+      - name: Install wheel and run CLI
+        run: |
+          python -m venv .venv-wheel
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            python=.venv-wheel/Scripts/python.exe
+          else
+            python=.venv-wheel/bin/python
+          fi
+          "$python" -m pip install --no-deps dist/*.whl
+          "$python" -m kzp_parcels data/parcels.csv out/parcels-report.txt
+          # -X utf8: консоль Windows у cp1252 не виводить кирилицю повідомлення.
+          "$python" -X utf8 - <<'PY'
+          import pathlib, sys
+          actual = pathlib.Path("out/parcels-report.txt").read_bytes()
+          expected = pathlib.Path("tests/data/parcels-report.txt").read_bytes()
+          if actual != expected:
+              print("::error::Звіт зі wheel відрізняється від еталона tests/data/parcels-report.txt")
+              sys.exit(1)
+          print(f"Звіт збігається з еталоном: {len(actual)} байтів, LF")
+          PY
+          set +e
+          "$python" -m kzp_parcels tests/data/broken.csv out/broken-report.txt
+          code=$?
+          set -e
+          echo "Код завершення для пошкодженого CSV: $code"
+          if [[ "$code" != 1 ]]; then
+            echo "::error::Для пошкодженого CSV очікується код 1, отримано $code"
+            exit 1
+          fi
+          if [[ -e out/broken-report.txt ]]; then
+            echo "::error::Для пошкодженого CSV звіт не повинен створюватися"
+            exit 1
+          fi
+
+      # Кожна ОС отримує власний артефакт, тому результати не перезаписуються.
+      - name: Upload wheel
+        uses: actions/upload-artifact@v7
+        with:
+          name: kzp-parcels-${{ matrix.os }}-build-${{ github.run_number }}
+          path: dist/*.whl
+          if-no-files-found: error

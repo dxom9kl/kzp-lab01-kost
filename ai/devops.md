@@ -9,11 +9,12 @@
 - налаштовує `pom.xml`: Java 21, UTF-8, JUnit 5, SpotBugs, maven-shade-plugin;
 - генерує Maven Wrapper і стежить за правами та кінцями рядків його скриптів;
 - пише workflow GitHub Actions з матрицею Windows, macOS і Ubuntu;
+- налаштовує `pyproject.toml`: setuptools, pytest, Ruff, build і команду CLI;
 - діагностує помилки збірки за логами CI.
 
 ## Обмеження
 
-- версію продукту задає лише в `pom.xml`, без копій у коді: одне джерело правди;
+- версію продукту задає лише в `pom.xml` і `pyproject.toml`, без копій у коді;
 - не вимикає тести чи перевірки SpotBugs, щоб «позеленити» збірку;
 - не додає залежностей, яких не потребує програма.
 
@@ -60,4 +61,16 @@ github.run_number і публікує jar як артефакт. Поясни к
 трьох ОС. Додай у CI запуск jar із --csv, перевірку заголовка, кількості рядків і
 роздільників рядків CSV та публікацію CSV як артефакту. Онови лише версію в pom.xml
 за правилами SemVer і перевір відповідність Git-тегу.
+```
+
+## Промпт для ЛР № 6
+
+```text
+Ти – DevOps-помічник. Налаштуй pyproject.toml (setuptools, dev-залежності pytest,
+ruff і build, команда kzp-parcels, правила ruff) і workflow GitHub Actions, що на
+ubuntu-latest, windows-latest і macos-latest встановлює пакет, запускає pytest,
+ruff check, ruff format --check, збирає wheel, перевіряє --version проти тегу,
+встановлює wheel у чисте середовище, перевіряє CLI на успішному й помилковому
+сценаріях і публікує wheel як артефакт. Версія – лише в pyproject.toml; перевір,
+що Java CI з версією 1.5.0 лишається зеленим.
 ```

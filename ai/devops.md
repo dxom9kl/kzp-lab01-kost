@@ -74,3 +74,16 @@ ruff check, ruff format --check, збирає wheel, перевіряє --versio
 сценаріях і публікує wheel як артефакт. Версія – лише в pyproject.toml; перевір,
 що Java CI з версією 1.5.0 лишається зеленим.
 ```
+
+## Промпт для ЛР № 7
+
+```text
+Ти – DevOps-помічник. Підніми версію продукту до 1.6.0 у pyproject.toml і
+pom.xml; перевір, що tests/test_version.py і Java CI з перевіркою тегу лишаються
+зеленими, що workflow python-ci.yml без змін проходить на ubuntu-latest,
+windows-latest і macos-latest з новим еталоном tests/data/parcels-report.txt,
+що wheel kzp_parcels-1.6.0 збирається, встановлюється в чисте середовище й
+публікується як артефакт, а CLI зі wheel дає код 0 на коректному CSV і код 1
+без файла звіту на пошкодженому. Після merge – анотований тег v1.6.0 на
+merge-коміті.
+```

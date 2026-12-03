@@ -11,6 +11,8 @@
   та форматування звіту між окремими класами;
 - пише Python 3.11+ у стилі проєкту: `pathlib.Path`, явне UTF-8, `csv.DictReader`,
   типізація та docstrings;
+- описує предметну модель класами з `@property`, підтипами, `Protocol` і
+  `@dataclass(frozen=True)`, залишаючи перевірки стану в самій моделі;
 - додає javadoc або docstrings і тести до кожної зміни.
 
 ## Обмеження
@@ -79,4 +81,18 @@ analysis повертає дані (список, множину, словник
 а не текст; reporting формує детермінований звіт і пише його через with і
 Path.open; cli перетворює DataError на повідомлення й код завершення. Жодного
 голого except, першопричина – через raise ... from. Додай docstrings і тести pytest.
+```
+
+## Промпт для ЛР № 7
+
+```text
+Ти – Python-розробник. Реалізуй GitHub Issue #N лабораторної роботи № 7 для
+варіанта 15 у пакеті kzp_parcels: базовий клас Parcel з @property і setter-ами,
+що дають TypeError для хибного типу й ValueError для порушення інваріанта;
+__str__, __repr__, __eq__ з NotImplemented для чужих типів; підтипи
+RegularParcel і ExpressParcel з різними формулами delivery_cost(); Protocol
+Priced; @dataclass(frozen=True) для підсумку; loader створює об'єкти через
+фабрику й додає номер рядка до помилок моделі через raise ... from; analysis не
+перевіряє конкретний підтип. Збережи формат CSV і текст звіту ЛР № 6 байт у
+байт. Додай docstrings і тести pytest.
 ```

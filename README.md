@@ -1,18 +1,174 @@
 # Доставлення посилок: консольний звіт
 
 [![CI](https://github.com/dxom9kl/kzp-lab01-kost/actions/workflows/ci.yml/badge.svg)](https://github.com/dxom9kl/kzp-lab01-kost/actions/workflows/ci.yml)
+[![Python CI](https://github.com/dxom9kl/kzp-lab01-kost/actions/workflows/python-ci.yml/badge.svg)](https://github.com/dxom9kl/kzp-lab01-kost/actions/workflows/python-ci.yml)
 
-Лабораторні роботи № 1–5 з курсу «Кросплатформні засоби програмування», варіант 15.
+Лабораторні роботи № 1–6 з курсу «Кросплатформні засоби програмування», варіант 15.
+
+Репозиторій містить два незалежні застосунки для однієї предметної області «Доставлення посилок».
+Вони не викликають один одного й читають різні вхідні файли, але мають спільну версію продукту та Git-теги.
+
+| Частина | Роботи | Код | Запуск | Перевірка |
+|---|---|---|---|---|
+| Java-застосунок | ЛР № 1–5 | `src/main/java`, `src/test/java` | `java -jar target/lab01-1.5.0.jar` | Maven, JUnit 5, SpotBugs, [CI](.github/workflows/ci.yml) |
+| Python-застосунок | ЛР № 6 | `src/kzp_parcels`, `tests` | `kzp-parcels data/parcels.csv out/parcels-report.txt` | pytest, Ruff, wheel, [Python CI](.github/workflows/python-ci.yml) |
+
+Звіти: [ЛР № 6](REPORT.md), [ЛР № 5](reports/lab05.md), [ЛР № 4](reports/lab04.md), [ЛР № 3](reports/lab03.md),
+[ЛР № 2](reports/lab02.md), [ЛР № 1](reports/lab01.md).
+
+## Python-застосунок (ЛР № 6)
+
+Пакет `kzp_parcels` читає CSV про посилки через `csv.DictReader`, перетворює текстові поля на
+типізовані значення, будує звіт за списком, словником і множиною та записує його у файл UTF-8.
+Назва пакета нейтральна, бо той самий пакет розвиватиметься в наступній роботі, як Java-проєкт
+`lab01` у ЛР № 1–5.
+
+### Формат CSV
+
+Файл у кодуванні UTF-8, роздільник – кома, перший рядок – заголовок. Порядок стовпців довільний,
+бо `DictReader` зіставляє значення за назвою; пробіли навколо назв і BOM на початку файла прибираються.
+
+```text
+tracking,weight,city,status,days
+```
+
+| Поле | Тип після перетворення | Правило |
+|---|---|---|
+| `tracking` | `str` | непорожній номер відстеження: код служби `UA-` або `EX-` і число |
+| `weight` | `float` | скінченне число з крапкою, більше нуля (кг); `nan`, `inf`, `0`, від'ємні й цифри не з ASCII відхиляються |
+| `city` | `str` | непорожнє; значення з комою береться в лапки: `"Біла Церква, Київська обл."` |
+| `status` | `str` | `delivered` або `in_transit`; регістр не має значення (`IN_TRANSIT` → `in_transit`) |
+| `days` | `int` | ціле число, не менше нуля (`0` – доставлення в день відправлення) |
+
+Порожній файл без заголовка – помилка; файл лише із заголовком коректний і дає нуль записів.
+Відсутній чи зайвий стовпець, короткий рядок, порожнє поле, нечислове або від'ємне значення й невідомий
+статус дають `DataError` з номером рядка та назвою поля. Повторні рядки не відкидаються: словник їх
+рахує, а множина міст збирає кожне місто один раз.
+Контрольні дані – [`data/parcels.csv`](data/parcels.csv): 9 записів, Київ двічі, термін `0` як межа,
+місто з комою в лапках. Java-файл `data/input.csv` має інший формат і Python-застосунком не читається.
+
+### Показники та звіт
+
+| Рядок звіту | Обчислення | Колекція |
+|---|---|---|
+| `Записів` | кількість коректних записів | список записів |
+| `У дорозі` | відбір `status == "in_transit"` у порядку файла | list comprehension |
+| `Середня вага` | сума ваг / кількість; для порожнього набору – `немає даних` | `summarize` |
+| `Найдовша доставка` | перша посилка з найбільшим `days` | `max(..., key=...)` |
+| `Унікальних міст` | множина міст | set comprehension |
+| `Кількість за містами` | кількість записів для кожного міста, ключі впорядковано за кодами Unicode | dict comprehension |
+
+```text
+$ kzp-parcels data/parcels.csv out/parcels-report.txt
+Звіт: доставлення посилок
+Записів: 9
+У дорозі: 4 (UA-1003, UA-1005, UA-1006, EX-1007)
+Середня вага: 5.76 кг
+Найдовша доставка: 6 дн. (EX-1007, Кам'янець-Подільський)
+Унікальних міст: 8
+Кількість за містами:
+  Івано-Франківськ: 1
+  Біла Церква, Київська обл.: 1
+  Кам'янець-Подільський: 1
+  Київ: 2
+  Львів: 1
+  Одеса: 1
+  Ужгород: 1
+  Харків: 1
+Звіт записано у файл: out/parcels-report.txt
+```
+
+Той самий текст записується у файл звіту (UTF-8, роздільник рядків LF на всіх ОС). Числа мають два
+десяткові знаки, порядок рядків сталий, тому звіт не залежить від порядку рядків CSV і від ОС.
+
+### Модулі
+
+```text
+src/kzp_parcels/
+├── __init__.py    версія пакета з метаданих; єдине джерело – pyproject.toml
+├── __main__.py    запуск командою python -m kzp_parcels
+├── errors.py      DataError(ValueError) із першопричиною в __cause__
+├── loader.py      CSV → list[ParcelRecord]: DictReader, перевірка заголовка та полів
+├── analysis.py    in_transit, cities, count_by_city, average_weight, longest_delivery,
+│                  summarize(*metrics, minimum_weight=0.0, **labels), analyze
+├── reporting.py   format_report, write_report (with, Path.open, UTF-8, newline="\n")
+└── cli.py         аргументи, повідомлення про помилки, коди завершення
+tests/             65 тестів pytest; tests/data – еталонний звіт і пошкоджений CSV
+```
+
+`loader` не друкує звіту, `analysis` не відкриває файлів, `reporting` не читає CSV, а `cli` – єдине
+місце, де `DataError` стає повідомленням для користувача. Імпорт модулів не запускає програму.
+
+### Помилки й коди завершення
+
+| Код | Коли | Приклад |
+|---|---|---|
+| `0` | звіт сформовано й записано | – |
+| `1` | помилка даних або файлів: `DataError`, `OSError` | `Помилка даних: рядок 2: поле weight має бути числом, отримано 'важка'` |
+| `2` | помилка аргументів; вхідний CSV і звіт – один файл | `kzp-parcels: error: вхідний CSV і файл звіту мають бути різними файлами` |
+
+Повідомлення виводиться в stderr у UTF-8 разом із першопричиною, без traceback:
+
+```text
+$ kzp-parcels tests/data/broken.csv out/broken.txt
+Помилка даних: рядок 2: поле weight має бути числом, отримано 'важка'
+  причина: ValueError: could not convert string to float: 'важка'
+```
+
+Для помилки файл звіту не створюється; попередній звіт із тим самим шляхом не змінюється.
+
+### Запуск
+
+Потрібен Python 3.11 або новіший (перевірено на 3.12). Віртуальне середовище не додається до репозиторію
+й відтворюється з `pyproject.toml`:
+
+```text
+python -m venv .venv
+.venv\Scripts\activate                 # Windows
+source .venv/bin/activate              # macOS, Ubuntu
+python -m pip install -e ".[dev]"
+```
+
+```text
+kzp-parcels data/parcels.csv out/parcels-report.txt
+python -m kzp_parcels data/parcels.csv out/parcels-report.txt
+python -m kzp_parcels.cli data/parcels.csv out/parcels-report.txt
+kzp-parcels --version
+kzp-parcels --help
+```
+
+Якщо PowerShell забороняє активацію скриптом, команди працюють і без неї: `.venv\Scripts\python.exe -m kzp_parcels …`.
+Вивід у консоль перемикається на UTF-8 самою програмою.
+
+### Тести, Ruff і wheel
+
+```text
+python -m pytest              # 65 тестів
+ruff check .                  # правила E, F, W, B, UP, I, D (docstrings), SIM, PTH
+ruff format --check .
+python -m build               # dist/kzp_parcels-1.5.0-py3-none-any.whl і sdist
+```
+
+Wheel встановлюється в окреме чисте середовище без dev-залежностей і запускається тим самим інтерпретатором:
+
+```text
+python -m venv .venv-wheel
+.venv-wheel\Scripts\python -m pip install --no-deps dist\kzp_parcels-1.5.0-py3-none-any.whl
+.venv-wheel\Scripts\python -m kzp_parcels data\parcels.csv out\wheel-report.txt
+```
+
+У macOS та Ubuntu замість `.venv-wheel\Scripts\python` використовується `.venv-wheel/bin/python`.
+
+## Java-застосунок (ЛР № 1–5)
 
 Програма читає записи про доставлення посилок із CSV-файла, перевіряє кожен рядок,
 обчислює чотири показники й записує однаковий звіт у консоль і текстовий файл.
 Хибні рядки не зупиняють роботу: у звіті вказано номер рядка та причину пропуску.
 
-Поточний стан відповідає ЛР № 5: коректні посилки зберігаються в параметризованому сховищі
+Стан відповідає ЛР № 5: коректні посилки зберігаються в параметризованому сховищі
 `Repository<T>`, а з опцією `--csv` експортуються в CSV універсальним рефлексивним експортером і
 читаються назад для перевірки round-trip. Без `--csv` поведінка така сама, як у попередніх роботах.
-Звіти: [ЛР № 5](REPORT.md), [ЛР № 4](reports/lab04.md), [ЛР № 3](reports/lab03.md),
-[ЛР № 2](reports/lab02.md), [ЛР № 1](reports/lab01.md).
+У ЛР № 6 Java-код не змінювався; оновлено лише версію продукту.
 
 ## Формат входу
 
@@ -208,11 +364,11 @@ mvnw.cmd clean verify        # Windows
 ## Запуск
 
 ```text
-java -jar target/lab01-1.4.0.jar
-java -jar target/lab01-1.4.0.jar --input data/input.csv --output out/report.txt
-java -jar target/lab01-1.4.0.jar --input data/input.csv --output out/report.txt --csv out/parcels.csv
-java -jar target/lab01-1.4.0.jar --help
-java -jar target/lab01-1.4.0.jar --version
+java -jar target/lab01-1.5.0.jar
+java -jar target/lab01-1.5.0.jar --input data/input.csv --output out/report.txt
+java -jar target/lab01-1.5.0.jar --input data/input.csv --output out/report.txt --csv out/parcels.csv
+java -jar target/lab01-1.5.0.jar --help
+java -jar target/lab01-1.5.0.jar --version
 ```
 
 | Аргумент | Призначення | За замовчуванням |
@@ -236,7 +392,7 @@ java -jar target/lab01-1.4.0.jar --version
 ## Приклад
 
 ```text
-$ java -jar target/lab01-1.4.0.jar
+$ java -jar target/lab01-1.5.0.jar
 Звіт: доставлення посилок
 Вхідний файл: data/input.csv
 
@@ -285,10 +441,12 @@ src/main/java/ua/lpnu/kzp/
 
 ## Версія
 
-Версію продукту записано лише в `pom.xml`. Під час збірки Maven підставляє її у
-`version.properties`, а `--version` додає номер збірки: `1.4.0+local` для локальної
-збірки і `1.4.0+<N>` у CI, де `N` – номер запуску GitHub Actions. Стан лабораторних робіт
-позначено Git-тегами: № 1 – `v1.0.0`, № 2 – `v1.1.0`, № 3 – `v1.2.0`, № 4 – `v1.3.0`, № 5 – `v1.4.0`.
+Версія продукту одна для обох застосунків і записана лише у файлах збірки: `pom.xml` для Java і
+`pyproject.toml` для Python; тест `tests/test_version.py` перевіряє, що вони збігаються. Під час збірки
+Maven підставляє версію у `version.properties`, а `--version` додає номер збірки: `1.5.0+local` для
+локальної збірки і `1.5.0+<N>` у CI, де `N` – номер запуску GitHub Actions. Python-пакет читає версію з
+метаданих: `kzp-parcels --version` → `kzp-parcels 1.5.0`. Стан лабораторних робіт позначено Git-тегами:
+№ 1 – `v1.0.0`, № 2 – `v1.1.0`, № 3 – `v1.2.0`, № 4 – `v1.3.0`, № 5 – `v1.4.0`, № 6 – `v1.5.0`.
 
 ## CI
 
@@ -297,3 +455,9 @@ src/main/java/ua/lpnu/kzp/
 `--version`, запускає jar на `data/input.csv` з `--csv`, перевіряє round-trip, заголовок, кількість
 рядків і роздільники рядків CSV та публікує артефакти `lab01-<ОС>-build-<N>` (jar) і
 `parcels-csv-<ОС>-build-<N>` (створений CSV).
+
+[Python CI](.github/workflows/python-ci.yml) на ті самі події встановлює пакет із dev-залежностями
+на трьох ОС із Python 3.12, запускає pytest, `ruff check` і `ruff format --check`, збирає sdist і wheel,
+звіряє `--version` з назвою тегу, встановлює wheel у чисте середовище без залежностей, перевіряє CLI на
+успішному сценарії (звіт байт у байт збігається з `tests/data/parcels-report.txt`) і на помилковому
+(`tests/data/broken.csv` → код 1 без файла звіту) та публікує артефакт `kzp-parcels-<ОС>-build-<N>`.

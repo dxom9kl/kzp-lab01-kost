@@ -1,40 +1,31 @@
-"""Читання CSV про доставлення посилок і перетворення рядків на типізовані записи.
+"""Читання CSV про доставлення посилок і перетворення рядків на об'єкти ``Parcel``.
 
 Модуль не друкує звіту й не обчислює показників: він читає файл через
-``csv.DictReader`` з явним UTF-8, перевіряє заголовок і кожне поле та повертає
-список словників, у яких вага є ``float``, термін – ``int``, а статус нормалізовано.
+``csv.DictReader`` з явним UTF-8, перевіряє заголовок, перетворює текст на числа
+та створює підтип посилки за кодом служби в номері відстеження. Інваріанти
+значень перевіряє сама модель; loader лише додає до її помилки номер рядка.
 """
 
 import csv
-import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Final, TypedDict
+from typing import Final
 
 from kzp_parcels.errors import DataError
+from kzp_parcels.models import ExpressParcel, Parcel, RegularParcel
 
 FIELDS: Final[tuple[str, ...]] = ("tracking", "weight", "city", "status", "days")
 """Стовпці CSV варіанта 15; заголовок має містити рівно їх."""
 
-STATUSES: Final[frozenset[str]] = frozenset({"delivered", "in_transit"})
-"""Допустимі значення статусу після нормалізації до нижнього регістру."""
+EXPRESS_PREFIX: Final = "EX-"
+"""Код служби в номері відстеження, за яким посилка стає ``ExpressParcel``."""
 
-BOM: Final = "\ufeff"
+BOM: Final = "﻿"
 """Позначка порядку байтів, яку Excel і Блокнот додають на початок файла UTF-8."""
 
 
-class ParcelRecord(TypedDict):
-    """Типізований запис про посилку: звичайний ``dict`` із перевіреними значеннями."""
-
-    tracking: str
-    weight: float
-    city: str
-    status: str
-    days: int
-
-
-def load_records(path: Path) -> list[ParcelRecord]:
-    """Читає CSV-файл і повертає записи в порядку рядків файла.
+def load_parcels(path: Path) -> list[Parcel]:
+    """Читає CSV-файл і повертає посилки в порядку рядків файла.
 
     Файл без рядка заголовка вважається помилкою, а файл лише із заголовком дає
     порожній список. Будь-яка помилка читання чи значення стає ``DataError`` з
@@ -47,7 +38,7 @@ def load_records(path: Path) -> list[ParcelRecord]:
         with path.open("r", encoding="utf-8", newline="") as source:
             reader = csv.DictReader(source)
             reader.fieldnames = check_header(reader.fieldnames, path)
-            return [parse_row(row, number) for number, row in enumerate(reader, start=2)]
+            return [build_parcel(row, number) for number, row in enumerate(reader, start=2)]
     except OSError as error:
         raise DataError(f"не вдалося прочитати файл {path}") from error
     except UnicodeDecodeError as error:
@@ -81,22 +72,29 @@ def check_header(fieldnames: Sequence[str] | None, path: Path) -> list[str]:
     return names
 
 
-def parse_row(row: Mapping[str | None, object], number: int) -> ParcelRecord:
-    """Перетворює один рядок ``DictReader`` на типізований запис.
+def build_parcel(row: Mapping[str | None, object], number: int) -> Parcel:
+    """Фабрика: перетворює рядок ``DictReader`` на ``RegularParcel`` або ``ExpressParcel``.
 
-    ``number`` – номер фізичного рядка файла (заголовок має номер 1), він входить
-    у кожне повідомлення про помилку.
+    Текст перетворюється на числа тут, на межі введення. Інваріанти (додатна вага,
+    невід'ємний термін, відомий статус) перевіряє конструктор моделі, а його
+    ``TypeError`` чи ``ValueError`` стає ``DataError`` з номером рядка ``number``
+    (заголовок має номер 1).
     """
     if row.get(None) is not None:
         raise DataError(f"рядок {number}: зайві значення після поля {FIELDS[-1]}")
     values = {field: required_value(row, field, number) for field in FIELDS}
-    return ParcelRecord(
-        tracking=values["tracking"],
-        weight=parse_weight(values["weight"], number),
-        city=values["city"],
-        status=parse_status(values["status"], number),
-        days=parse_days(values["days"], number),
-    )
+    weight = parse_float(values["weight"], "weight", number)
+    days = parse_int(values["days"], "days", number)
+    parcel_type = parcel_type_for(values["tracking"])
+    try:
+        return parcel_type(values["tracking"], weight, values["city"], values["status"], days)
+    except (TypeError, ValueError) as error:
+        raise DataError(f"рядок {number}: {error}") from error
+
+
+def parcel_type_for(tracking: str) -> type[Parcel]:
+    """Обирає підтип за кодом служби: ``EX-`` – експрес, інакше звичайна посилка."""
+    return ExpressParcel if tracking.startswith(EXPRESS_PREFIX) else RegularParcel
 
 
 def required_value(row: Mapping[str | None, object], field: str, number: int) -> str:
@@ -111,43 +109,28 @@ def required_value(row: Mapping[str | None, object], field: str, number: int) ->
     return text
 
 
-def parse_weight(text: str, number: int) -> float:
-    """Перетворює вагу в кілограмах: скінченне число, більше нуля."""
+def parse_float(text: str, field: str, number: int) -> float:
+    """Перетворює текст на число з плаваючою крапкою; дозволені лише цифри ASCII."""
     try:
-        weight = float(text)
+        value = float(text)
     except ValueError as error:
         raise DataError(
-            f"рядок {number}: поле weight має бути числом, отримано {text!r}"
+            f"рядок {number}: поле {field} має бути числом, отримано {text!r}"
         ) from error
     if not text.isascii():
         # float() приймає цифри інших писемностей, наприклад повноширинні.
-        raise DataError(f"рядок {number}: поле weight містить не-ASCII цифри: {text!r}")
-    if not math.isfinite(weight) or weight <= 0:
-        raise DataError(
-            f"рядок {number}: поле weight має бути додатним скінченним числом, отримано {text!r}"
-        )
-    return weight
+        raise DataError(f"рядок {number}: поле {field} містить не-ASCII цифри: {text!r}")
+    return value
 
 
-def parse_days(text: str, number: int) -> int:
-    """Перетворює термін доставлення в днях: ціле число, не менше нуля."""
+def parse_int(text: str, field: str, number: int) -> int:
+    """Перетворює текст на ціле число; дозволені лише цифри ASCII."""
     try:
-        days = int(text)
+        value = int(text)
     except ValueError as error:
         raise DataError(
-            f"рядок {number}: поле days має бути цілим числом, отримано {text!r}"
+            f"рядок {number}: поле {field} має бути цілим числом, отримано {text!r}"
         ) from error
     if not text.isascii():
-        raise DataError(f"рядок {number}: поле days містить не-ASCII цифри: {text!r}")
-    if days < 0:
-        raise DataError(f"рядок {number}: поле days не може бути від'ємним, отримано {text!r}")
-    return days
-
-
-def parse_status(text: str, number: int) -> str:
-    """Нормалізує статус до нижнього регістру й перевіряє його за ``STATUSES``."""
-    status = text.lower()
-    if status not in STATUSES:
-        allowed = ", ".join(sorted(STATUSES))
-        raise DataError(f"рядок {number}: невідомий статус {text!r}; допустимі: {allowed}")
-    return status
+        raise DataError(f"рядок {number}: поле {field} містить не-ASCII цифри: {text!r}")
+    return value

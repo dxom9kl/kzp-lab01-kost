@@ -13,3 +13,13 @@ out/
 *.class
 .DS_Store
 Thumbs.db
+
+# Python: віртуальні середовища, збірки пакета й кеші інструментів.
+.venv/
+.venv-*/
+dist/
+build/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.ruff_cache/

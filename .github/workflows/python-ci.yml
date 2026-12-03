@@ -89,7 +89,8 @@ jobs:
           fi
           "$python" -m pip install --no-deps dist/*.whl
           "$python" -m kzp_parcels data/parcels.csv out/parcels-report.txt
-          "$python" - <<'PY'
+          # -X utf8: консоль Windows у cp1252 не виводить кирилицю повідомлення.
+          "$python" -X utf8 - <<'PY'
           import pathlib, sys
           actual = pathlib.Path("out/parcels-report.txt").read_bytes()
           expected = pathlib.Path("tests/data/parcels-report.txt").read_bytes()

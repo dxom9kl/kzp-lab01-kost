@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kzp-parcels"
-version = "1.5.0"
+version = "1.6.0"
 description = "Доставлення посилок: читання CSV, аналіз і текстовий звіт (КЗП, варіант 15)"
 requires-python = ">=3.11"
 
